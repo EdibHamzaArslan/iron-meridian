@@ -4,7 +4,7 @@ class_name AI
 const PLAN := [["power", 1], ["barracks", 1], ["refinery", 1], ["factory", 1], ["power", 2], ["turret", 1], ["refinery", 2], ["airfield", 1], ["turret", 2], ["tech", 1], ["power", 3], ["factory", 2], ["turret", 4], ["barracks", 2], ["power", 4]]
 const WEIGHTS := {
 	"vanguard": 3.0, "pike": 3.0, "coyote": 1.5, "bison": 4.0, "skylance": 0.6, "heron": 0.4, "dragonfly": 2.0, "shrike": 1.2,
-	"rampart": 3.0, "breaker": 3.0, "ox": 4.0, "cicada": 1.0, "monsoon": 1.5, "basalt": 2.0, "swift": 0.7, "crane": 1.5,
+	"rampart": 3.0, "breaker": 1.5, "ox": 4.0, "cicada": 1.0, "monsoon": 3.0, "basalt": 2.0, "swift": 0.7, "crane": 1.5,
 }
 
 var world: World
@@ -15,6 +15,7 @@ var wave_size := 8
 var wave: Array = []
 var wave_hp := 0.0
 var wave_goal := Vector2.ZERO
+var searching := false
 var air_seen := 0
 var known := {} ## enemy buildings seen: id -> position
 var rng := RandomNumberGenerator.new()
@@ -36,6 +37,11 @@ func tick(d: float) -> void:
 	var saving := _build()
 	_train(saving)
 	_fight()
+
+## Late on, both sides are poor and could rebuild forever. So it stops repairing, expanding
+## and buying haulers, and puts everything into large attacks that finish the match.
+func last_stand() -> bool:
+	return world.time >= World.LATE
 
 func mine(key: String) -> Array:
 	return world.units.filter(func(u): return u.team == team and u.key == key)
@@ -73,7 +79,7 @@ func _build() -> int:
 		if u.order == "build":
 			counts[u.build_key] = counts.get(u.build_key, 0) + 1
 	for b in bases:
-		if free.is_empty():
+		if free.is_empty() or last_stand():
 			break
 		var tended := engineers.any(func(u): return u.order == "repair" and u.target == b)
 		if not tended and (not b.done or b.hp < b.max_hp * 0.7):
@@ -84,7 +90,7 @@ func _build() -> int:
 	elif world.teams[team].low_power() and world.has_built(team, "hq"):
 		want = "power"
 	else:
-		for p in PLAN:
+		for p in (PLAN if not last_stand() else PLAN.slice(0, 4)):
 			if counts.get(p[0], 0) < p[1]:
 				want = p[0]
 				break
@@ -120,8 +126,11 @@ func _train(saving: int) -> void:
 	var haulers := mine("hauler").size()
 	var army := _army().size()
 	# Without haulers there is no economy, so nothing else is trained until one is queued.
-	var broke := haulers == 0 and world.has_built(team, "refinery") and not owned().any(func(b): return b.key == "refinery" and not b.queue.is_empty())
+	var broke := haulers == 0 and world.has_built(team, "refinery") and not owned().any(func(b): return b.key == "refinery" and not b.queue.is_empty()) and not last_stand()
 	for b in owned():
+		# Rifles barely scratch buildings, so late money goes to vehicles.
+		if last_stand() and (b.key == "refinery" or (b.key == "barracks" and world.has_built(team, "factory"))):
+			continue
 		if not b.done or b.queue.size() >= 2 or (broke and b.key != "refinery"):
 			continue
 		if b.key == "refinery":
@@ -177,7 +186,9 @@ func _fight() -> void:
 		if not idle.is_empty():
 			world.issue(team, {"type": "amove", "units": idle, "pos": threat})
 	if wave.is_empty():
-		if world.time > next_wave + 120.0:
+		if last_stand():
+			wave_size = 24 # small waves only feed the defences
+		elif world.time > next_wave + 120.0:
 			wave_size = 8 # cannot afford a bigger army, so attack with what there is
 		if world.time >= next_wave and home.size() >= wave_size and threat == Vector2.INF:
 			# Early attacks stay small. Sized by value, because some units are cheap and come in groups.
@@ -188,14 +199,17 @@ func _fight() -> void:
 					budget -= int(u.def.cost) / int(u.def.get("count", 1))
 			wave_hp = _hp(wave)
 			wave_goal = _goal()
-			wave_size = mini(wave_size + 7, 60)
+			wave_size = mini(wave_size + 4, 60)
 			world.issue(team, {"type": "amove", "units": wave, "pos": wave_goal})
 		return
-	if _hp(wave) < wave_hp * 0.3:
+	if not last_stand() and _hp(wave) < wave_hp * 0.3:
 		world.issue(team, {"type": "move", "units": wave, "pos": _rally()})
 		wave = []
 		next_wave = world.time + 60.0
 		return
+	if searching and not known.is_empty():
+		wave_goal = _goal()
+		world.issue(team, {"type": "amove", "units": wave, "pos": wave_goal})
 	var ready := wave.filter(func(u): return u.order == "idle" and (not u.def.has("ammo") or u.ammo >= u.def.ammo))
 	if not ready.is_empty():
 		if wave.any(func(u): return u.pos.distance_to(wave_goal) < 14.0):
@@ -203,7 +217,7 @@ func _fight() -> void:
 		world.issue(team, {"type": "amove", "units": ready, "pos": wave_goal})
 	# Reinforce a wave that is going well.
 	var spare := home.filter(func(u): return u.order == "idle")
-	if world.time > 600.0 and spare.size() >= 8 and threat == Vector2.INF:
+	if world.time > 900.0 and spare.size() >= 8 and threat == Vector2.INF:
 		wave.append_array(spare)
 		wave_hp += _hp(spare)
 		world.issue(team, {"type": "amove", "units": spare, "pos": wave_goal})
@@ -227,6 +241,7 @@ func _threat() -> Vector2:
 	return Vector2.INF
 
 func _goal() -> Vector2:
+	searching = known.is_empty()
 	var from := _rally()
 	if not wave.is_empty():
 		from = wave[0].pos
@@ -239,4 +254,9 @@ func _goal() -> Vector2:
 	var start: Vector2 = GameMap.START[1 - team]
 	if world.teams[team].fog_at(start) == 0:
 		return start
-	return Vector2(rng.randf_range(-115, 115), rng.randf_range(-115, 115))
+	var p := Vector2.ZERO
+	for i in 30: # look where it has not been yet
+		p = Vector2(rng.randf_range(-115, 115), rng.randf_range(-115, 115))
+		if world.teams[team].fog_at(p) == 0:
+			break
+	return p
