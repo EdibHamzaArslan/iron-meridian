@@ -11,6 +11,8 @@ var money := Label.new()
 var power := Label.new()
 var clock := Label.new()
 var log_box := VBoxContainer.new()
+var portrait := Portrait.new()
+var hovered := ""
 var title := Label.new()
 var info := Label.new()
 var tip := Label.new()
@@ -65,9 +67,12 @@ func setup(p: Player) -> void:
 	mm.size = Vector2(192, 192) # 3 px per fog cell
 	mm.clip_contents = true
 	bar.add_child(mm)
+	portrait.position = Vector2(212, 14)
+	portrait.size = Vector2(124, 184)
+	bar.add_child(portrait)
 	var mid := VBoxContainer.new()
 	mid.set_anchors_preset(Control.PRESET_FULL_RECT)
-	mid.offset_left = 220
+	mid.offset_left = 350
 	mid.offset_right = -590
 	mid.offset_top = 14
 	mid.offset_bottom = -8
@@ -144,6 +149,16 @@ func _process(_d: float) -> void:
 	clock.text = "%02d:%02d" % [int(w.time) / 60, int(w.time) % 60]
 	_selection()
 	_grid()
+	_portrait()
+
+## Shows the item under the mouse in the build grid, otherwise the first thing selected.
+func _portrait() -> void:
+	var s := player.selected
+	var team: int = Player.TEAM if hovered != "" or s.is_empty() else s[0].team
+	var key: String = hovered if hovered != "" else ("" if s.is_empty() else s[0].key)
+	if Data.UPGRADES.has(key):
+		key = Data.UPGRADES[key].unit
+	portrait.subject(key, player.world.teams[team].faction)
 
 func _selection() -> void:
 	var s := player.selected
@@ -156,7 +171,7 @@ func _selection() -> void:
 		title.text = e.def.name
 		info.text = "Health %d / %d" % [ceili(e.hp), int(e.max_hp)]
 		if e is Unit:
-			info.text += "\n%s\nStrong: %s    Weak: %s" % [e.def.role, e.def.strong, e.def.weak]
+			info.text += "    Cost %d\n%s\nStrong: %s    Weak: %s" % [e.def.cost, e.def.role, e.def.strong, e.def.weak]
 			if e.def.has("ammo"):
 				info.text += "    Ammo %d / %d" % [e.ammo, e.def.ammo]
 		elif not e.done:
@@ -172,8 +187,10 @@ func _selection() -> void:
 		shown_queue = q
 		_clear(queue_row)
 		for i in q.size():
-			var x := button(Data.item(q[i]).name, Vector2(78, 34), accent)
-			x.tooltip_text = "Click to cancel and refund"
+			var x := button(Data.item(q[i]).name, Vector2(66, 34), accent) # nine fit beside the portrait
+			x.clip_text = true
+			x.add_theme_font_size_override("font_size", 12)
+			x.tooltip_text = Data.item(q[i]).name + ": click to cancel and refund"
 			x.pressed.connect(func(): player.world.issue(Player.TEAM, {"type": "cancel", "building": player.my_building(), "index": i}))
 			queue_row.add_child(x)
 	if b and not b.queue.is_empty():
@@ -198,13 +215,18 @@ func _grid() -> void:
 	if items != shown_items:
 		shown_items = items.duplicate()
 		tip.text = ""
+		hovered = ""
 		_clear(grid)
 		for i in items.size():
 			var def := _def(items[i])
 			var b := button("[%s] %s\n%d" % [LETTERS[i], def.name, def.cost], Vector2(138, 46), accent)
 			b.pressed.connect(func(): player.press(i, Input.is_key_pressed(KEY_SHIFT)))
-			b.mouse_entered.connect(func(): tip.text = _describe(items[i]))
-			b.mouse_exited.connect(func(): tip.text = "")
+			b.mouse_entered.connect(func():
+				tip.text = _describe(items[i])
+				hovered = items[i])
+			b.mouse_exited.connect(func():
+				tip.text = ""
+				hovered = "")
 			grid.add_child(b)
 	for i in items.size():
 		var def := _def(items[i])

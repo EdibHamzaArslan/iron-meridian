@@ -64,6 +64,8 @@ func run() -> void:
 	var eng: Unit = w.units.filter(func(u): return u.team == 0 and u.key == "engineer")[0]
 	await mouse(p.screen_of(eng))
 	check(p.my_engineer() == eng, "click selects the engineer")
+	await process_frame
+	check(p.hud.portrait.visible and p.hud.portrait.shown == "engineerusa", "the unit card shows the engineer's portrait")
 	await key(KEY_Q)
 	check(p.mode == "build", "Q starts placing a power plant")
 	var spot := Vector2(-68, 88)
@@ -92,6 +94,11 @@ func run() -> void:
 	await wait(0.5)
 	await mouse(Vector2(150, 60), MOUSE_BUTTON_LEFT, Vector2(1450, 660))
 	check(p.my_units().size() == 2, "drag box selects both soldiers")
+	await process_frame
+	await shot("3b_card")
+	var pic: Image = p.hud.portrait.view.get_texture().get_image()
+	var rows := range(pic.get_height()).filter(func(y): return range(pic.get_width()).any(func(x): return not pic.get_pixel(x, y).is_equal_approx(pic.get_pixel(0, 0))))
+	check(p.hud.portrait.shown == "vanguardusa" and rows.size() > pic.get_height() * 0.6, "the portrait follows the selection and fills its frame")
 	await mouse(p.cam.unproject_position(w.at(Vector2(-80, 70))), MOUSE_BUTTON_RIGHT)
 	check(p.my_units().all(func(u): return u.order == "move"), "right click orders a move")
 	# A staged battle for the screenshot and frame rate.
