@@ -390,6 +390,7 @@ func spawn(b: Building, key: String, i := 0) -> Unit:
 		b.pads[slot] = u
 		u.home = b
 		u.pos = b.pad_pos(slot)
+		u.phase = "parked"
 		u.set_order("idle")
 	elif key == "hauler":
 		u.set_order("harvest")

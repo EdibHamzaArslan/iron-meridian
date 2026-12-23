@@ -1,6 +1,7 @@
 class_name Unit extends Entity
 
 const LOAD := 250
+const CRUISE := 14.0 ## jet altitude
 
 var order := "idle" ## idle move attack amove harvest build repair
 var target: Entity
@@ -26,7 +27,10 @@ var work_t := 0.0
 var alt := 0.0
 var ammo := 0
 var home: Building
-var landing := false
+var phase := "air" ## jets: parked, out (taxi and take-off), air, final (approach), in (roll and taxi)
+var leg := 0
+var pace := 0.0
+var final_len := 1.0
 
 func armor() -> String:
 	return def.armor
@@ -48,7 +52,7 @@ func attack_range() -> float:
 	return r + 4.0 if key == "bison" and world.teams[team].upgrades.has("long_barrel") else r
 
 func speed() -> float:
-	return def.speed
+	return pace if kind() == "jet" else float(def.speed)
 
 func set_order(o: String, p := Vector2.ZERO, t: Entity = null) -> void:
 	order = o
@@ -57,7 +61,6 @@ func set_order(o: String, p := Vector2.ZERO, t: Entity = null) -> void:
 	repath = 0.0
 	path = PackedVector2Array()
 	path_i = 0
-	landing = false
 	if o in ["move", "amove"]:
 		go(p)
 	if o == "idle":
@@ -78,14 +81,15 @@ func tick(d: float) -> void:
 	cooldown -= d
 	think -= d
 	repath -= d
-	if flies():
-		var want := 0.0 if landing and _at_pad() else (14.0 if kind() == "jet" else 9.0)
-		alt = move_toward(alt, want, d * 7.0)
+	if kind() == "heli":
+		alt = move_toward(alt, 9.0, d * 7.0)
 	# Freed objects are falsy but not null, so clear them explicitly.
 	if not is_instance_valid(target):
 		target = null
 	if not is_instance_valid(home):
 		home = null
+	if kind() == "jet" and _runway(d):
+		return
 	match order:
 		"idle": _idle(d)
 		"move":
@@ -112,7 +116,9 @@ func _look() -> void:
 
 func _idle(d: float) -> void:
 	if kind() == "jet":
-		if _return_to_pad(d):
+		if phase == "air":
+			_return_to_pad(d)
+		else:
 			ammo = mini(ammo, int(def.ammo))
 			if ammo < int(def.ammo):
 				work_t += d
@@ -242,22 +248,81 @@ func _travel(d: float, p: Vector2) -> void:
 	_advance(d)
 
 # --- jets ---
-func _at_pad() -> bool:
-	return home != null and is_instance_valid(home) and home.pads.has(self) and pos.distance_to(home.pad_pos(home.pads.find(self))) < 1.0
+## Taxi, take-off and landing. True while the airfield, not the order, steers the jet.
+func _runway(d: float) -> bool:
+	if phase != "air" and (home == null or not home.alive or not home.pads.has(self)):
+		phase = "air"
+	if phase == "air":
+		pace = move_toward(pace, def.speed, d * 22.0)
+		alt = move_toward(alt, CRUISE, d * 7.0)
+		return false
+	var slot := home.pads.find(self)
+	var pad := home.pad_pos(slot)
+	var turn := home.strip(pad.x - home.pos.x)
+	var end := home.strip(home.strip_end(slot))
+	match phase:
+		"parked":
+			heading = lerp_angle(heading, 0.0, minf(d * 4.0, 1.0))
+			aim = heading
+			if order == "idle" or (order != "move" and ammo <= 0) or (order == "attack" and not _valid(target)):
+				return false
+			if home.take_strip(self):
+				phase = "out"
+				leg = 0
+				pace = 0.0
+		"out":
+			if leg == 0:
+				if _roll(d, turn, 6.0):
+					leg = 1
+			elif _roll(d, end, def.speed):
+				phase = "air"
+				home.strip_user = null
+		"final":
+			if order != "idle": # called away before touching down
+				phase = "air"
+				home.strip_user = null
+				return false
+			var there := _roll(d, end, 18.0)
+			alt = minf(alt, CRUISE * pos.distance_to(end) / final_len)
+			if there:
+				phase = "in"
+				leg = 0
+		"in":
+			if leg == 0:
+				if _roll(d, turn, 5.0):
+					leg = 1
+			elif _roll(d, pad, 5.0):
+				phase = "parked"
+				home.strip_user = null
+				work_t = 0.0
+	return true
 
-func _return_to_pad(d: float) -> bool:
-	if home == null or not is_instance_valid(home) or not home.alive:
+## Moves straight to p, turning on the spot first when on the ground. True once there.
+func _roll(d: float, p: Vector2, top: float) -> bool:
+	if pos.distance_to(p) > 0.05:
+		var want := atan2(p.x - pos.x, p.y - pos.y)
+		heading = lerp_angle(heading, want, minf(d * 7.0, 1.0))
+		aim = heading
+		if alt <= 0.0 and absf(angle_difference(heading, want)) > 0.35:
+			return false
+	pace = move_toward(pace, top, d * 22.0)
+	pos = pos.move_toward(p, pace * d)
+	return pos.distance_to(p) < 0.05
+
+func _return_to_pad(d: float) -> void:
+	if home == null or not home.alive:
 		home = world.claim_pad(self)
 		if home == null:
-			return false
-	landing = true
-	var p := home.pad_pos(home.pads.find(self))
-	if pos.distance_to(p) > 1.0:
-		if arrived() or path[-1] != p:
-			go(p)
-		_advance(d)
-		return false
-	return alt < 0.5
+			return
+	var slot := home.pads.find(self)
+	var gate := home.gate(slot)
+	if pos.distance_to(gate) < 14.0 and home.take_strip(self):
+		phase = "final"
+		final_len = pos.distance_to(home.strip(home.strip_end(slot)))
+		return
+	if arrived(): # circle until the strip is free
+		go(gate + Vector2.from_angle(world.time * 1.5 + slot * 1.6) * 10.0)
+	_advance(d)
 
 # --- hauler ---
 func _harvest(d: float) -> void:

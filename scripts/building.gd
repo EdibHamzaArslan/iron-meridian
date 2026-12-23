@@ -3,6 +3,7 @@ class_name Building extends Entity
 var rect := Rect2i()
 var progress := 0.0 ## construction, 0..1
 var done := false
+var strip_user: Unit ## the one jet allowed on the strip
 var queue: Array = [] ## of {key, t}
 var rally := Vector2.INF
 var door_until := 0.0 ## the door stays open until this time
@@ -19,7 +20,26 @@ func exit_point() -> Vector2:
 	return pos + Vector2(0, world_rect().size.y * 0.5 + 1.5)
 
 func pad_pos(i: int) -> Vector2:
-	return pos + Vector2(-6.0 + 4.0 * i, 2.0)
+	return pos + Vector2(-6.0 + 4.0 * i, 1.0)
+
+## A point on the airfield's strip, which runs along its front edge.
+func strip(x: float) -> Vector2:
+	return pos + Vector2(x, 5.6)
+
+## Each jet uses the far end, so every take-off and landing has room to roll.
+func strip_end(slot: int) -> float:
+	return 9.0 if slot < 2 else -9.0
+
+## Where a jet turns in to land.
+func gate(slot: int) -> Vector2:
+	var edge := GameMap.HALF - 4.0
+	return strip(strip_end(slot) + signf(strip_end(slot)) * 30.0).clamp(Vector2(-edge, -edge), Vector2(edge, edge))
+
+func take_strip(u: Unit) -> bool:
+	if strip_user and is_instance_valid(strip_user) and strip_user.alive and strip_user != u:
+		return false
+	strip_user = u
+	return true
 
 func construct(d: float) -> void:
 	var step := d / float(def.time)

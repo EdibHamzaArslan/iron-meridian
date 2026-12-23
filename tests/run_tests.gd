@@ -31,6 +31,7 @@ func _initialize() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a == "rules":
 			rules()
+			jets()
 		elif a == "combat":
 			combat()
 		elif a.begins_with("match="):
@@ -78,6 +79,48 @@ func rules() -> void:
 		if b.team == 0:
 			w.issue(0, {"type": "sell", "building": b})
 	check(w.winner == 1, "losing every building ends the match")
+	w.free()
+
+func jets() -> void:
+	var w := make()
+	var air := put(w, 0, "airfield", own(w, 0, "hq").rect.position + Vector2i(9, 8))
+	var all := []
+	for i in 4:
+		all.append(w.spawn(air, "shrike"))
+	# A move order flies there and comes straight home, so one order covers the whole trip.
+	w.issue(0, {"type": "move", "units": all, "pos": Vector2(0, 40)})
+	var out := [0.0, 0.0, 0.0, 0.0] ## metres rolled before take-off
+	var back := [0.0, 0.0, 0.0, 0.0] ## and after landing
+	var top := [0.0, 0.0, 0.0, 0.0]
+	var gap := INF
+	var jumped := false
+	for t in 800:
+		var was := all.map(func(u): return [u.pos, u.alt])
+		w.step(0.05)
+		for i in 4:
+			var step: float = all[i].pos.distance_to(was[i][0])
+			jumped = jumped or step > 2.0 or absf(all[i].alt - was[i][1]) > 1.0
+			top[i] = maxf(top[i], all[i].alt)
+			if all[i].alt <= 0.0 and was[i][1] <= 0.0:
+				var side := out if top[i] <= 0.0 else back
+				side[i] += step
+			for j in i:
+				if all[i].alt <= 0.0 and all[j].alt <= 0.0:
+					gap = minf(gap, all[i].pos.distance_to(all[j].pos))
+	check(top.min() > 10.0 and out.min() > 12.0, "four jets taxi out and take off (shortest roll %.1f m)" % out.min())
+	check(all.all(func(u): return u.phase == "parked" and u.alt == 0.0 and u.pos.distance_to(air.pad_pos(air.pads.find(u))) < 0.1) and back.min() > 10.0, "four jets land, taxi in and park (shortest roll %.1f m)" % back.min())
+	check(gap > 3.0 and not jumped, "jets keep apart on the ground (closest %.1f m) and never jump" % gap)
+	w.issue(0, {"type": "move", "units": [all[0]], "pos": Vector2(0, 40)})
+	run(w, 0.5)
+	w.kill(all[0], 1)
+	w.issue(0, {"type": "move", "units": [all[1]], "pos": Vector2(0, 40)})
+	run(w, 6.0)
+	check(all[1].phase == "air", "a jet destroyed on the strip does not block it")
+	w.issue(0, {"type": "move", "units": [all[2]], "pos": Vector2(0, 40)})
+	run(w, 0.5)
+	w.issue(0, {"type": "sell", "building": air})
+	run(w, 6.0)
+	check(all[2].phase == "air" and all[3].phase == "air", "jets take off when their airfield is sold")
 	w.free()
 
 func duel(a: String, na: int, b: String, nb: int) -> int:
