@@ -32,6 +32,7 @@ func _initialize() -> void:
 		if a == "rules":
 			rules()
 			jets()
+			burning()
 		elif a == "combat":
 			combat()
 		elif a.begins_with("match="):
@@ -79,6 +80,19 @@ func rules() -> void:
 		if b.team == 0:
 			w.issue(0, {"type": "sell", "building": b})
 	check(w.winner == 1, "losing every building ends the match")
+	w.free()
+
+func burning() -> void:
+	var w := make()
+	w.teams[1].upgrades["incendiary"] = true
+	var lit := [0]
+	w.ignited.connect(func(_at): lit[0] += 1)
+	var foe := w.add_unit(0, "bison", Vector2(0, 40))
+	w.fire(w.add_unit(1, "monsoon", Vector2(0, 10)), foe)
+	run(w, 3.0)
+	check(lit[0] == 1 and w.fires.size() == 1, "an upgraded Monsoon salvo lights the ground once")
+	run(w, World.BURN_TIME)
+	check(w.fires.is_empty(), "burning ground goes out")
 	w.free()
 
 func jets() -> void:

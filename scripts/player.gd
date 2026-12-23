@@ -59,6 +59,7 @@ func setup(w: World) -> void:
 	focus = GameMap.START[TEAM] + Vector2(6, 2)
 	world.fired.connect(_on_fired)
 	world.exploded.connect(func(at, size): if world.teams[TEAM].fog_at(Vector2(at.x, at.z)) == 2: Effects.boom(world, at, size))
+	world.ignited.connect(func(at): Effects.fire(world, at, World.BURN_RADIUS, World.BURN_TIME))
 	add_child(audio)
 	audio.setup(self)
 	_camera()
@@ -104,6 +105,8 @@ func _fog(d: float) -> void:
 	world.map.fog_texture.update(img)
 	for e in (world.units as Array) + (world.buildings as Array):
 		e.visible = world.sees(TEAM, e)
+	for f: Node3D in get_tree().get_nodes_in_group("fires"):
+		f.visible = world.teams[TEAM].fog_at(Vector2(f.position.x, f.position.z)) == 2
 	for x in world.deposits:
 		x.visible = x.amount > 0 and world.teams[TEAM].fog_at(x.pos) > 0
 

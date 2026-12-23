@@ -120,6 +120,9 @@ func run() -> void:
 	var heard: Dictionary = p.audio.played
 	check(p.audio.music.playing and ["inf", "rifle", "cannon", "boom"].all(func(k): return heard.has(k)), "music, unit replies and battle sounds play")
 	print("INFO sounds ", heard)
+	w.ignited.emit(w.at(Vector2(0, 10)))
+	await process_frame
+	check(get_nodes_in_group("fires").size() > 0, "burning ground shows flames")
 	await key(KEY_ESCAPE)
 	check(paused, "Escape pauses")
 	main.resume()

@@ -50,3 +50,78 @@ static func ping(parent: Node3D, at: Vector3, c: Color) -> void:
 	var t := m.create_tween()
 	t.tween_property(m, "scale", Vector3.ONE * 0.2, 0.45)
 	t.tween_callback(m.queue_free)
+
+static var _flame: ParticleProcessMaterial
+static var _flame_mesh: CylinderMesh
+static var _scorch: GradientTexture2D
+
+static func _make_fire(radius: float) -> void:
+	_flame = ParticleProcessMaterial.new()
+	_flame.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_RING
+	_flame.emission_ring_axis = Vector3.UP
+	_flame.emission_ring_radius = radius * 0.9
+	_flame.emission_ring_inner_radius = 0.0
+	_flame.emission_ring_height = 0.2
+	_flame.direction = Vector3.UP
+	_flame.spread = 12.0
+	_flame.initial_velocity_min = 1.6
+	_flame.initial_velocity_max = 3.4
+	_flame.gravity = Vector3.ZERO
+	_flame.scale_min = 0.6
+	_flame.scale_max = 1.3
+	var shrink := Curve.new()
+	shrink.add_point(Vector2(0, 0.5))
+	shrink.add_point(Vector2(0.2, 1.0))
+	shrink.add_point(Vector2(1, 0.1))
+	_flame.scale_curve = CurveTexture.new()
+	_flame.scale_curve.curve = shrink
+	var g := Gradient.new()
+	g.offsets = PackedFloat32Array([0.0, 0.35, 0.75, 1.0])
+	g.colors = PackedColorArray([Color(1.0, 0.62, 0.12), Color(1.0, 0.38, 0.05), Color(0.75, 0.18, 0.05), Color(0.2, 0.17, 0.16)])
+	_flame.color_ramp = GradientTexture1D.new()
+	_flame.color_ramp.gradient = g
+	_flame_mesh = CylinderMesh.new() # a tapered tongue of flame
+	_flame_mesh.top_radius = 0.0
+	_flame_mesh.bottom_radius = 0.42
+	_flame_mesh.height = 1.5
+	_flame_mesh.radial_segments = 5
+	_flame_mesh.rings = 1
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.vertex_color_use_as_albedo = true
+	_flame_mesh.material = m
+	var dark := Gradient.new()
+	dark.offsets = PackedFloat32Array([0.0, 0.65, 1.0])
+	dark.colors = PackedColorArray([Color(0.09, 0.06, 0.04, 0.85), Color(0.12, 0.08, 0.05, 0.7), Color(0.12, 0.08, 0.05, 0.0)])
+	_scorch = GradientTexture2D.new()
+	_scorch.gradient = dark
+	_scorch.fill = GradientTexture2D.FILL_RADIAL
+	_scorch.fill_from = Vector2(0.5, 0.5)
+	_scorch.fill_to = Vector2(1.0, 0.5)
+
+## Burning ground: flames for exactly as long as it hurts, then the scorch mark fades.
+static func fire(parent: Node3D, at: Vector3, radius: float, secs: float) -> void:
+	if not _flame:
+		_make_fire(radius)
+	var root := Node3D.new()
+	root.position = at
+	root.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	root.add_to_group("fires")
+	var p := GPUParticles3D.new()
+	p.amount = 70
+	p.lifetime = 0.8
+	p.process_material = _flame
+	p.draw_pass_1 = _flame_mesh
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(p)
+	var mark := Decal.new()
+	mark.size = Vector3(radius * 2.2, 3.0, radius * 2.2)
+	mark.texture_albedo = _scorch
+	root.add_child(mark)
+	parent.add_child(root)
+	var t := root.create_tween()
+	t.tween_interval(secs - p.lifetime)
+	t.tween_property(p, "emitting", false, 0.0)
+	t.tween_interval(p.lifetime)
+	t.tween_property(mark, "modulate:a", 0.0, 1.5)
+	t.tween_callback(root.queue_free)

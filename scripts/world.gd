@@ -4,7 +4,11 @@ class_name World extends Node3D
 signal message(team: int, text: String)
 signal fired(from: Entity, to: Vector3)
 signal exploded(at: Vector3, size: float)
+signal ignited(at: Vector3)
 signal finished(winner: int)
+
+const BURN_TIME := 6.0
+const BURN_RADIUS := 4.0
 
 var map := GameMap.new()
 var teams: Array[Team] = []
@@ -480,7 +484,8 @@ func _hit(s: Dictionary) -> void:
 			if g <= s.splash:
 				e.take_damage(s.dmg * (1.0 - 0.5 * g / s.splash), s.dtype, s.team)
 	if s.burn:
-		fires.append({"pos": s.to, "until": time + 6.0, "team": s.team})
+		fires.append({"pos": s.to, "until": time + BURN_TIME, "team": s.team})
+		ignited.emit(at(s.to))
 
 func _fires(d: float) -> void:
 	fire_t -= d
@@ -490,7 +495,7 @@ func _fires(d: float) -> void:
 	fires = fires.filter(func(f): return f.until > time)
 	for f in fires:
 		for u in units.duplicate():
-			if u.team != f.team and not u.is_air() and u.dist_to(f.pos) < 4.0:
+			if u.team != f.team and not u.is_air() and u.dist_to(f.pos) < BURN_RADIUS:
 				u.take_damage(8.0, "blast", f.team)
 
 # --- upkeep ---
