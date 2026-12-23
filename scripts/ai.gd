@@ -1,0 +1,242 @@
+class_name AI
+## Computer commander. Uses only issue() and what its own fog of war shows.
+
+const PLAN := [["power", 1], ["barracks", 1], ["refinery", 1], ["factory", 1], ["power", 2], ["turret", 1], ["refinery", 2], ["airfield", 1], ["turret", 2], ["tech", 1], ["power", 3], ["factory", 2], ["turret", 4], ["barracks", 2], ["power", 4]]
+const WEIGHTS := {
+	"vanguard": 3.0, "pike": 3.0, "coyote": 1.5, "bison": 4.0, "skylance": 0.6, "heron": 0.4, "dragonfly": 2.0, "shrike": 1.2,
+	"rampart": 3.0, "breaker": 3.0, "ox": 4.0, "cicada": 1.0, "monsoon": 1.5, "basalt": 2.0, "swift": 0.7, "crane": 1.5,
+}
+
+var world: World
+var team := 1
+var clock := 0.0
+var next_wave := 300.0
+var wave_size := 8
+var wave: Array = []
+var wave_hp := 0.0
+var wave_goal := Vector2.ZERO
+var air_seen := 0
+var known := {} ## enemy buildings seen: id -> position
+var rng := RandomNumberGenerator.new()
+
+func _init(w: World, t: int, easy := false, rng_seed := 1) -> void:
+	world = w
+	team = t
+	rng.seed = rng_seed
+	if easy:
+		next_wave = 420.0
+		world.teams[t].gather = 0.75
+
+func tick(d: float) -> void:
+	clock -= d
+	if clock > 0.0:
+		return
+	clock = 1.0
+	_observe()
+	var saving := _build()
+	_train(saving)
+	_fight()
+
+func mine(key: String) -> Array:
+	return world.units.filter(func(u): return u.team == team and u.key == key)
+
+func owned() -> Array:
+	return world.buildings.filter(func(b): return b.team == team)
+
+func _observe() -> void:
+	var air := 0
+	for u in world.units:
+		if u.team != team and u.flies() and world.sees(team, u):
+			air += 1
+	air_seen = maxi(air_seen, air)
+	var standing := {}
+	for b in world.buildings:
+		standing[b.get_instance_id()] = true
+		if b.team != team and world.sees(team, b):
+			known[b.get_instance_id()] = b.pos
+	for id in known.keys():
+		if world.teams[team].fog_at(known[id]) == 2 and not standing.has(id):
+			known.erase(id)
+
+## Returns the credits to hold back for the next building.
+func _build() -> int:
+	var engineers := mine("engineer")
+	var bases := owned()
+	var hqs := bases.filter(func(b): return b.key == "hq" and b.done)
+	if engineers.size() < (2 if world.time > 150.0 else 1) and not hqs.is_empty() and hqs[0].queue.is_empty():
+		world.issue(team, {"type": "train", "building": hqs[0], "key": "engineer"})
+	var free := engineers.filter(func(u): return u.order in ["idle", "move"])
+	var counts := {}
+	for b in bases:
+		counts[b.key] = counts.get(b.key, 0) + 1
+	for u in engineers:
+		if u.order == "build":
+			counts[u.build_key] = counts.get(u.build_key, 0) + 1
+	for b in bases:
+		if free.is_empty():
+			break
+		var tended := engineers.any(func(u): return u.order == "repair" and u.target == b)
+		if not tended and (not b.done or b.hp < b.max_hp * 0.7):
+			world.issue(team, {"type": "repair", "units": [free.pop_back()], "target": b})
+	var want := ""
+	if hqs.is_empty() and not counts.has("hq"):
+		want = "hq"
+	elif world.teams[team].low_power() and world.has_built(team, "hq"):
+		want = "power"
+	else:
+		for p in PLAN:
+			if counts.get(p[0], 0) < p[1]:
+				want = p[0]
+				break
+	if want == "":
+		return 0
+	var def: Dictionary = Data.BUILDINGS[want]
+	if def.needs != "" and not world.has_built(team, def.needs):
+		return 0
+	if not free.is_empty() and world.teams[team].credits >= def.cost:
+		var cell := _site(want, bases)
+		if cell.x >= 0:
+			world.issue(team, {"type": "build", "units": [free[0]], "key": want, "cell": cell})
+	return def.cost
+
+func _site(key: String, bases: Array) -> Vector2i:
+	var size: Vector2i = Data.BUILDINGS[key].size
+	var home: Vector2 = bases[0].pos
+	var anchor := home
+	if key == "turret":
+		anchor = home - home.normalized() * 30.0 + Vector2(rng.randf_range(-14, 14), rng.randf_range(-14, 14))
+	for i in 220:
+		var p := anchor + Vector2.from_angle(i * 2.39996) * (2.0 if key == "turret" else 12.0 + 0.0) + Vector2.from_angle(i * 2.39996) * 2.2 * sqrt(float(i))
+		var cell := GameMap.cell_of(p) - size / 2
+		var lane := Rect2i(cell, size).grow(2)
+		if bases.any(func(b): return b.rect.intersects(lane)):
+			continue
+		if world.placement_error(team, key, cell) == "":
+			return cell
+	return Vector2i(-1, -1)
+
+func _train(saving: int) -> void:
+	var t := world.teams[team]
+	var haulers := mine("hauler").size()
+	var army := _army().size()
+	# Without haulers there is no economy, so nothing else is trained until one is queued.
+	var broke := haulers == 0 and world.has_built(team, "refinery") and not owned().any(func(b): return b.key == "refinery" and not b.queue.is_empty())
+	for b in owned():
+		if not b.done or b.queue.size() >= 2 or (broke and b.key != "refinery"):
+			continue
+		if b.key == "refinery":
+			var refs := owned().filter(func(o): return o.key == "refinery").size()
+			if haulers < refs * 3 and b.queue.is_empty():
+				world.issue(team, {"type": "train", "building": b, "key": "hauler"})
+			continue
+		if b.key == "hq":
+			continue
+		if b.rally == Vector2.INF:
+			world.issue(team, {"type": "rally", "building": b, "pos": _rally()})
+		var pick := _pick(b)
+		if pick == "":
+			continue
+		var hold := saving if army >= 6 else saving / 3
+		if t.credits >= Data.item(pick).cost + hold:
+			world.issue(team, {"type": "train", "building": b, "key": pick})
+
+func _pick(b: Building) -> String:
+	var total := 0.0
+	var opts := {}
+	for k in Data.makes(b.key, world.teams[team].faction):
+		var w: float = WEIGHTS.get(k, 0.0)
+		if Data.UPGRADES.has(k):
+			w = 0.0 if world.teams[team].upgrades.has(k) else 1.0
+		if k in ["skylance", "cicada", "pike", "swift"]:
+			w += air_seen * 0.8
+		var def := Data.item(k)
+		if def.has("needs") and not world.has_built(team, def.needs):
+			w = 0.0
+		if def.get("kind", "") == "jet" and b.free_pads() <= 0:
+			w = 0.0
+		if w > 0.0:
+			opts[k] = w
+			total += w
+	var r := rng.randf() * total
+	for k in opts:
+		r -= opts[k]
+		if r <= 0.0:
+			return k
+	return ""
+
+func _army() -> Array:
+	return world.units.filter(func(u): return u.team == team and u.def.has("dmg"))
+
+func _fight() -> void:
+	var army := _army()
+	var threat := _threat()
+	wave = wave.filter(func(u): return is_instance_valid(u) and u.alive)
+	var home := army.filter(func(u): return u not in wave)
+	if threat != Vector2.INF:
+		var idle := home.filter(func(u): return u.order in ["idle", "move"])
+		if not idle.is_empty():
+			world.issue(team, {"type": "amove", "units": idle, "pos": threat})
+	if wave.is_empty():
+		if world.time > next_wave + 120.0:
+			wave_size = 8 # cannot afford a bigger army, so attack with what there is
+		if world.time >= next_wave and home.size() >= wave_size and threat == Vector2.INF:
+			# Early attacks stay small. Sized by value, because some units are cheap and come in groups.
+			var budget := wave_size * 500
+			for u in home:
+				if budget > 0:
+					wave.append(u)
+					budget -= int(u.def.cost) / int(u.def.get("count", 1))
+			wave_hp = _hp(wave)
+			wave_goal = _goal()
+			wave_size = mini(wave_size + 7, 60)
+			world.issue(team, {"type": "amove", "units": wave, "pos": wave_goal})
+		return
+	if _hp(wave) < wave_hp * 0.3:
+		world.issue(team, {"type": "move", "units": wave, "pos": _rally()})
+		wave = []
+		next_wave = world.time + 60.0
+		return
+	var ready := wave.filter(func(u): return u.order == "idle" and (not u.def.has("ammo") or u.ammo >= u.def.ammo))
+	if not ready.is_empty():
+		if wave.any(func(u): return u.pos.distance_to(wave_goal) < 14.0):
+			wave_goal = _goal()
+		world.issue(team, {"type": "amove", "units": ready, "pos": wave_goal})
+	# Reinforce a wave that is going well.
+	var spare := home.filter(func(u): return u.order == "idle")
+	if world.time > 600.0 and spare.size() >= 8 and threat == Vector2.INF:
+		wave.append_array(spare)
+		wave_hp += _hp(spare)
+		world.issue(team, {"type": "amove", "units": spare, "pos": wave_goal})
+
+func _hp(list: Array) -> float:
+	var n := 0.0
+	for u in list:
+		n += u.hp
+	return n
+
+func _rally() -> Vector2:
+	var s: Vector2 = GameMap.START[team]
+	return s - s.normalized() * 62.0 # outside the base, clear of building sites
+
+func _threat() -> Vector2:
+	for u in world.units:
+		if u.team != team and u.def.has("dmg") and world.sees(team, u):
+			for b in world.buildings:
+				if b.team == team and b.dist_to(u.pos) < 24.0:
+					return u.pos
+	return Vector2.INF
+
+func _goal() -> Vector2:
+	var from := _rally()
+	if not wave.is_empty():
+		from = wave[0].pos
+	var best := Vector2.INF
+	for id in known:
+		if best == Vector2.INF or from.distance_to(known[id]) < from.distance_to(best):
+			best = known[id]
+	if best != Vector2.INF:
+		return best
+	var start: Vector2 = GameMap.START[1 - team]
+	if world.teams[team].fog_at(start) == 0:
+		return start
+	return Vector2(rng.randf_range(-115, 115), rng.randf_range(-115, 115))
