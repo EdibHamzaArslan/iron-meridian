@@ -1,6 +1,6 @@
 extends SceneTree
 ## Real game loop, sped up: a player who does nothing must be attacked and lose.
-## godot --headless --path . -s tests/passive_test.gd -- usa|china [easy]
+## godot --headless --path . -s tests/passive_test.gd -- usa|china [easy] [bridges]
 
 func _initialize() -> void:
 	run()
@@ -11,6 +11,7 @@ func run() -> void:
 	root.add_child(main)
 	await process_frame
 	main.easy = "easy" in args
+	main.map_key = "bridges" if "bridges" in args else "saltpan"
 	main.start(args[0])
 	# time_scale stretches each physics step, so raise the tick rate to keep steps at 1/30 s.
 	Engine.time_scale = 40.0

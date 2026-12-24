@@ -53,6 +53,73 @@ func run() -> void:
 	root.add_child(main)
 	await wait(0.5)
 	await shot("1_menu")
+	await mouse(main.find_child("bridges", true, false).get_global_rect().get_center())
+	check(main.map_key == "bridges", "clicking a map card chooses the map")
+	await shot("1b_menu_bridges")
+	main.start("usa")
+	await wait(1.0)
+	check(main.player.world.map.key == "bridges", "the match uses the chosen map")
+	var sea: Player = main.player
+	sea.edge_scroll = false
+	sea.world.teams[0].explored.fill(1)
+	await shot("1c_island_base")
+	sea.focus = Vector2(-65, -3)
+	sea.zoom = 75.0
+	await wait(1.0)
+	await shot("1d_bridge")
+	var sw: World = sea.world
+	for t in 2:
+		var yard := sw.add_building(t, "shipyard", AI.new(sw, t)._shore_site(sw.map.def.start[t]))
+		yard.construct(999.0)
+	var row := ["marlin", "orca", "leviathan", "egret", "mantis", "typhoon"]
+	for i in 6:
+		sw.add_unit(int(i > 2), row[i], Vector2(-20 + i * 8, 22)).heading = 0.6
+	sw.add_unit(0, "orca", Vector2(-65.4, -3.5))
+	sw.add_unit(0, "bison", Vector2(-77, 8)).heading = 2.4
+	sw.teams[0].reveal(Vector2(0, 20), 60.0)
+	sw.set_physics_process(false)
+	sea.focus = Vector2(-8, 16)
+	sea.zoom = 60.0
+	await wait(0.5)
+	await shot("1e_ships")
+	sea.focus = Vector2(-66, 4)
+	await wait(0.5)
+	await shot("1f_under_bridge")
+	var own_yard := sw.nearest_building(0, "shipyard", Vector2.ZERO)
+	sea.focus = own_yard.pos + Vector2(0, 6)
+	sea.zoom = 45.0
+	sea.selected = [own_yard]
+	await wait(0.5)
+	check(sea.grid_items() == ["marlin", "orca", "leviathan", "pelican"], "the shipyard offers the side's ships")
+	await shot("1g_shipyard")
+	sea.selected = [sw.units.filter(func(u): return u.team == 0 and u.key == "engineer")[0]]
+	await wait(0.3)
+	check("shipyard" in sea.grid_items(), "the engineer's menu has the shipyard")
+	await shot("1h_menu")
+	sw.set_physics_process(true)
+	var ferry := sw.add_unit(0, "pelican", sw.map.nearest_free(Vector2(-84, 100), Vector2.ZERO, true))
+	var crew := []
+	for i in 3:
+		crew.append(sw.add_unit(0, "vanguard", Vector2(-92 + i * 2, 84)))
+	crew.append(sw.add_unit(0, "bison", Vector2(-96, 88)))
+	sea.focus = ferry.pos
+	sea.zoom = 45.0
+	sea.selected = crew
+	await wait(0.4)
+	await shot("1i_boarding")
+	await mouse(sea.screen_of(ferry), MOUSE_BUTTON_RIGHT)
+	await wait(9.0)
+	check(ferry.riders.size() == 4 and sea.selected.is_empty(), "right clicking the transport boards the selected units")
+	sea.selected = [ferry]
+	await wait(0.4)
+	await shot("1j_aboard")
+	await mouse(sea.cam.unproject_position(sw.at(Vector2(-94, 88))), MOUSE_BUTTON_RIGHT)
+	await wait(8.0)
+	check(ferry.riders.is_empty(), "right clicking land unloads them")
+	await shot("1k_unloaded")
+	main.menu()
+	await wait(0.2)
+	main.map_key = "saltpan"
 	main.start("usa")
 	await wait(1.0)
 	var p: Player = main.player
@@ -101,6 +168,14 @@ func run() -> void:
 	check(p.hud.portrait.shown == "vanguardusa" and rows.size() > pic.get_height() * 0.6, "the portrait follows the selection and fills its frame")
 	await mouse(p.cam.unproject_position(w.at(Vector2(-80, 70))), MOUSE_BUTTON_RIGHT)
 	check(p.my_units().all(func(u): return u.order == "move"), "right click orders a move")
+	await key(KEY_G)
+	check(p.mode == "guard", "G starts choosing an area to guard")
+	await shot("3c_guard")
+	await key(KEY_ESCAPE)
+	var btn: Button = p.hud.actions.get_children().filter(func(x): return x.text.begins_with("Guard"))[0]
+	await mouse(btn.get_global_rect().get_center())
+	await mouse(p.cam.unproject_position(w.at(p.focus)))
+	check(p.mode == "" and p.my_units().size() == 2 and p.my_units().all(func(u): return u.order == "guard"), "the Guard button and a click order guarding")
 	# A staged battle for the screenshot and frame rate.
 	Engine.time_scale = 1.0
 	Engine.physics_ticks_per_second = 30

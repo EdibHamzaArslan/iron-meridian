@@ -40,8 +40,8 @@ func _draw() -> void:
 		var r := Rect2(player.drag_from, get_local_mouse_position() - player.drag_from).abs()
 		draw_rect(r, Color(0.5, 1, 0.6, 0.12))
 		draw_rect(r, Color(0.5, 1, 0.6, 0.9), false, 1.5)
-	if player.mode == "amove":
-		draw_arc(get_local_mouse_position(), 14, 0, TAU, 20, Color("ff9040"), 2.5)
+	if player.mode in ["amove", "guard"]:
+		draw_arc(get_local_mouse_position(), 14, 0, TAU, 20, Color("ff9040") if player.mode == "amove" else Color("50b0ff"), 2.5)
 
 func _bar(mid: Vector2, w: float, k: float, c: Color) -> void:
 	var r := Rect2(mid - Vector2(w * 0.5, 2), Vector2(w, 4))

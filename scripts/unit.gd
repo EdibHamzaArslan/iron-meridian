@@ -2,12 +2,18 @@ class_name Unit extends Entity
 
 const LOAD := 250
 const CRUISE := 14.0 ## jet altitude
+const GUARD_AREA := 28.0 ## guards attack enemies this close to the middle of their area
+const GUARD_CHASE := 10.0 ## and follow them this far out of it
 
-var order := "idle" ## idle move attack amove harvest build repair
+var order := "idle" ## idle move attack amove guard harvest build repair board unload
 var target: Entity
 var dest := Vector2.ZERO
 var goal := Vector2.ZERO ## where the current path was asked to lead
-var guard := Vector2.ZERO
+var guard := Vector2.ZERO ## where an idle unit returns to
+# guard order; dest is this unit's own post in the area
+var area := Vector2.ZERO
+var ward: Entity ## the friend being guarded, if any; the area moves with it
+var on_post := false ## has reached the area
 var build_key := ""
 var build_cell := Vector2i.ZERO
 var path := PackedVector2Array()
@@ -31,6 +37,10 @@ var phase := "air" ## jets: parked, out (taxi and take-off), air, final (approac
 var leg := 0
 var pace := 0.0
 var final_len := 1.0
+# transport
+const GANGWAY := 18.0 ## how far from the ship units can get on and off
+var riders: Array[Unit] = []
+var carrier: Unit
 
 func armor() -> String:
 	return def.armor
@@ -40,6 +50,22 @@ func kind() -> String:
 
 func flies() -> bool:
 	return def.kind in ["heli", "jet"]
+
+func floats() -> bool:
+	return def.kind == "ship"
+
+func aboard() -> bool:
+	return carrier != null
+
+## Seats this unit takes in a transport; 0 when it cannot ride.
+func seat() -> int:
+	return {"inf": 1, "veh": 3}.get(def.kind, 0)
+
+func seats_left() -> int:
+	var n: int = def.get("seats", 0)
+	for r in riders:
+		n -= r.seat()
+	return n
 
 func is_air() -> bool:
 	return alt > 1.0
@@ -58,17 +84,19 @@ func set_order(o: String, p := Vector2.ZERO, t: Entity = null) -> void:
 	order = o
 	target = t
 	dest = p
+	ward = null
+	on_post = false
 	repath = 0.0
 	path = PackedVector2Array()
 	path_i = 0
-	if o in ["move", "amove"]:
+	if o in ["move", "amove", "unload"]:
 		go(p)
 	if o == "idle":
 		guard = pos
 
 func go(p: Vector2) -> void:
 	goal = p
-	path = PackedVector2Array([p]) if flies() else world.map.find_path(pos, p)
+	path = PackedVector2Array([p]) if flies() else world.map.find_path(pos, p, floats())
 	path_i = 0
 	best_dist = INF
 	stuck_t = 0.0
@@ -101,30 +129,25 @@ func tick(d: float) -> void:
 			else:
 				_engage(d)
 		"amove": _attack_move(d)
+		"guard": _guard(d)
 		"harvest": _harvest(d)
 		"build": _build(d)
 		"repair": _repair(d)
+		"board": _board(d)
+		"unload": _unload(d)
 
 func _valid(t: Entity) -> bool:
-	return t != null and t.alive and can_hit(t) and world.sees(team, t)
+	return t != null and t.alive and t.team != team and can_hit(t) and world.sees(team, t) and (order == "attack" or not world.unreachable(self, t))
 
 func _look() -> void:
 	if think <= 0.0:
 		think = 0.4
 		if def.has("dmg") and not _valid(target):
-			target = world.acquire(self, maxf(attack_range(), float(def.sight) * 0.9))
+			target = world.acquire(self, maxf(attack_range(), float(def.sight) * 0.9), pos)
 
 func _idle(d: float) -> void:
 	if kind() == "jet":
-		if phase == "air":
-			_return_to_pad(d)
-		else:
-			ammo = mini(ammo, int(def.ammo))
-			if ammo < int(def.ammo):
-				work_t += d
-				if work_t > 3.0:
-					work_t = 0.0
-					ammo += 1
+		_rearm(d)
 		return
 	_look()
 	if _valid(target):
@@ -158,8 +181,51 @@ func _attack_move(d: float) -> void:
 	if _advance(d):
 		set_order("idle")
 
+func guard_area(p: Vector2, post: Vector2, friend: Entity) -> void:
+	set_order("guard", post)
+	area = p
+	ward = friend
+
+## Holds a post in the area and fights whatever comes near, until given another order.
+func _guard(d: float) -> void:
+	if is_instance_valid(ward) and ward.alive:
+		dest += ward.pos - area
+		area = ward.pos
+	else:
+		ward = null
+	var jet := kind() == "jet"
+	if jet and _homebound():
+		target = null
+		_rearm(d)
+		return
+	var reach := maxf(GUARD_AREA, attack_range())
+	on_post = on_post or jet or pos.distance_to(area) < reach
+	var mid := area if on_post else pos # on the way there, fight what is near the unit
+	if target and target.dist_to(mid) > reach + GUARD_CHASE:
+		target = null
+	if think <= 0.0:
+		think = 0.4
+		if not _valid(target):
+			target = world.acquire(self, reach, mid)
+	if _valid(target):
+		_engage(d)
+		return
+	target = null
+	if jet:
+		_circle(d, area, (dest - area).angle())
+		return
+	if pos.distance_to(dest) < 3.0:
+		path_i = path.size()
+		_push(d)
+		return
+	if repath <= 0.0 and (arrived() or goal.distance_to(dest) > 3.0):
+		repath = 1.0
+		go(dest)
+	if not arrived() and _advance(d) and goal == dest and ward == null:
+		dest = pos # could not get closer, so settle here
+
 func _engage(d: float) -> void:
-	if kind() == "jet" and ammo <= 0:
+	if kind() == "jet" and ammo <= 0: # a guarding jet turns back before it gets here
 		set_order("idle")
 		return
 	var gap := target.dist_to(pos)
@@ -211,12 +277,12 @@ func _advance(d: float) -> bool:
 				path_i = path.size()
 				return true
 			if not flies():
-				path = world.map.find_path(pos, path[-1])
+				path = world.map.find_path(pos, path[-1], floats())
 				path_i = 0
 			return arrived()
 	var dir := (next - pos) / gap
 	var v := (dir + world.separation(self)).limit_length(1.0)
-	heading = lerp_angle(heading, atan2(dir.x, dir.y), minf(d * 7.0, 1.0))
+	heading = lerp_angle(heading, atan2(dir.x, dir.y), minf(d * (2.5 if floats() else 7.0), 1.0))
 	if not _valid(target):
 		aim = heading
 	_shift(v * minf(speed() * d, gap))
@@ -233,12 +299,12 @@ func _push(d: float) -> void:
 		_shift(s.limit_length(1.0) * speed() * 0.5 * 0.15)
 
 func _shift(v: Vector2) -> void:
-	var edge := GameMap.HALF - 2.0
-	if flies() or not world.map.is_free(pos) or world.map.is_free(pos + v):
+	var edge := world.map.half - 2.0
+	if flies() or not world.map.is_free(pos, floats()) or world.map.is_free(pos + v, floats()):
 		pos = (pos + v).clamp(Vector2(-edge, -edge), Vector2(edge, edge))
-	elif world.map.is_free(pos + Vector2(v.x, 0)):
+	elif world.map.is_free(pos + Vector2(v.x, 0), floats()):
 		pos.x += v.x
-	elif world.map.is_free(pos + Vector2(0, v.y)):
+	elif world.map.is_free(pos + Vector2(0, v.y), floats()):
 		pos.y += v.y
 
 func _travel(d: float, p: Vector2) -> void:
@@ -248,6 +314,24 @@ func _travel(d: float, p: Vector2) -> void:
 	_advance(d)
 
 # --- jets ---
+## Should be at the airfield, or on the way there. Guards go back out once fully armed.
+func _homebound() -> bool:
+	return order == "idle" or (order == "guard" and (ammo <= 0 or (phase != "air" and ammo < int(def.ammo))))
+
+func _rearm(d: float) -> void:
+	if phase == "air":
+		_return_to_pad(d)
+	elif ammo < int(def.ammo):
+		work_t += d
+		if work_t > 3.0:
+			work_t = 0.0
+			ammo += 1
+
+func _circle(d: float, p: Vector2, turn: float) -> void:
+	if arrived():
+		go(p + Vector2.from_angle(world.time * 1.5 + turn) * 10.0)
+	_advance(d)
+
 ## Taxi, take-off and landing. True while the airfield, not the order, steers the jet.
 func _runway(d: float) -> bool:
 	if phase != "air" and (home == null or not home.alive or not home.pads.has(self)):
@@ -264,7 +348,7 @@ func _runway(d: float) -> bool:
 		"parked":
 			heading = lerp_angle(heading, 0.0, minf(d * 4.0, 1.0))
 			aim = heading
-			if order == "idle" or (order != "move" and ammo <= 0) or (order == "attack" and not _valid(target)):
+			if _homebound() or (order != "move" and ammo <= 0) or (order == "attack" and not _valid(target)):
 				return false
 			if home.take_strip(self):
 				phase = "out"
@@ -278,7 +362,7 @@ func _runway(d: float) -> bool:
 				phase = "air"
 				home.strip_user = null
 		"final":
-			if order != "idle": # called away before touching down
+			if not _homebound(): # called away before touching down
 				phase = "air"
 				home.strip_user = null
 				return false
@@ -320,9 +404,7 @@ func _return_to_pad(d: float) -> void:
 		phase = "final"
 		final_len = pos.distance_to(home.strip(home.strip_end(slot)))
 		return
-	if arrived(): # circle until the strip is free
-		go(gate + Vector2.from_angle(world.time * 1.5 + slot * 1.6) * 10.0)
-	_advance(d)
+	_circle(d, gate, slot * 1.6) # until the strip is free
 
 # --- hauler ---
 func _harvest(d: float) -> void:
@@ -358,11 +440,61 @@ func _harvest(d: float) -> void:
 		path_i = path.size()
 		repath = 0.0
 
+# --- transport ---
+func _board(d: float) -> void:
+	var ship := target as Unit
+	if ship == null or not ship.alive or ship.seats_left() < seat():
+		set_order("idle")
+	elif pos.distance_to(ship.pos) > GANGWAY:
+		_travel(d, world.map.nearest_free(ship.pos, ship.pos))
+	else:
+		set_order("idle")
+		carrier = ship
+		ship.riders.append(self)
+		visible = false
+		world.units.erase(self)
+
+## Comes to the shore nearest p, unless units there can already get on.
+func meet(p: Vector2) -> void:
+	var shore := world.map.nearest_free(pos, pos)
+	if shore.distance_to(pos) > GANGWAY - 6.0 or shore.distance_to(p) > 60.0:
+		set_order("move", world.map.nearest_free(p, pos, true))
+
+## Sails to the water nearest dest, then sets the riders ashore one after another.
+func _unload(d: float) -> void:
+	if riders.is_empty():
+		set_order("idle")
+		return
+	if not arrived():
+		_advance(d)
+		return
+	if cooldown > 0.0:
+		return
+	cooldown = 0.3
+	var shore := world.map.nearest_free(pos, pos)
+	if shore.distance_to(pos) > GANGWAY or world.map.on_bridge(shore):
+		world.message.emit(team, "No shore close enough to unload")
+		set_order("idle")
+		return
+	var u: Unit = riders.pop_front()
+	u.carrier = null
+	u.pos = shore
+	u.heading = atan2(shore.x - pos.x, shore.y - pos.y)
+	u.rotation.y = u.heading
+	world.units.append(u)
+	world._place(u)
+	u.reset_physics_interpolation()
+	u.set_order("move", world._spread(dest, riders.size(), riders.size() + 1))
+
 # --- engineer ---
+## Shipyards may stand a little way off the shore.
+func _work_reach(def_: Dictionary, near: float) -> float:
+	return 18.5 if def_.has("naval") else near
+
 func _build(d: float) -> void:
 	var size: Vector2i = Data.BUILDINGS[build_key].size
-	var site := Rect2(GameMap.center(build_cell) - Vector2.ONE, Vector2(size) * GameMap.CELL)
-	if pos.distance_to(pos.clamp(site.position, site.end)) > 4.5:
+	var site := Rect2(world.map.center(build_cell) - Vector2.ONE, Vector2(size) * GameMap.CELL)
+	if pos.distance_to(pos.clamp(site.position, site.end)) > _work_reach(Data.BUILDINGS[build_key], 4.5):
 		if arrived() and stuck_n > 5:
 			set_order("idle")
 			return
@@ -379,7 +511,7 @@ func _repair(d: float) -> void:
 	if b == null or not b.alive or (b.done and b.hp >= b.max_hp):
 		set_order("idle")
 		return
-	if b.dist_to(pos) > 5.0:
+	if b.dist_to(pos) > _work_reach(b.def, 5.0):
 		_travel(d, b.pos)
 		return
 	path_i = path.size()

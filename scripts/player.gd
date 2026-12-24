@@ -17,7 +17,7 @@ var groups := {}
 var last_group := [-1, 0.0]
 var drag_from := Vector2.INF
 var panning := false
-var mode := "" ## "", "amove", "build"
+var mode := "" ## "", "amove", "guard", "build"
 var build_key := ""
 var ghost: MeshInstance3D
 var fog_now := PackedFloat32Array()
@@ -41,7 +41,7 @@ func setup(w: World) -> void:
 	env.environment.background_mode = Environment.BG_COLOR
 	env.environment.background_color = Color("14161a")
 	env.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.environment.ambient_light_color = Color("b8c4d8")
+	env.environment.ambient_light_color = Color("d8d2c4")
 	env.environment.ambient_light_energy = 0.55
 	env.environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.environment.glow_enabled = true
@@ -55,8 +55,8 @@ func setup(w: World) -> void:
 	ghost.material_override = m
 	ghost.visible = false
 	add_child(ghost)
-	fog_now.resize(Team.FOG * Team.FOG)
-	focus = GameMap.START[TEAM] + Vector2(6, 2)
+	fog_now.resize(world.map.fog_n * world.map.fog_n)
+	focus = world.map.def.start[TEAM] + Vector2(6, 2)
 	world.fired.connect(_on_fired)
 	world.exploded.connect(func(at, size): if world.teams[TEAM].fog_at(Vector2(at.x, at.z)) == 2: Effects.boom(world, at, size))
 	world.ignited.connect(func(at): Effects.fire(world, at, World.BURN_RADIUS, World.BURN_TIME))
@@ -78,9 +78,10 @@ func _process(d: float) -> void:
 	focus += v.limit_length(1.0).rotated(-yaw) * zoom * 1.1 * d
 	if not grid_active():
 		yaw += (float(Input.is_physical_key_pressed(KEY_Q)) - float(Input.is_physical_key_pressed(KEY_E))) * d * 1.6
-	focus = focus.clamp(Vector2(-108, -108), Vector2(108, 112))
+	var edge := world.map.half - 20.0
+	focus = focus.clamp(Vector2(-edge, -edge), Vector2(edge, edge + 4.0))
 	_camera()
-	selected = selected.filter(func(e): return is_instance_valid(e) and e.alive)
+	selected = selected.filter(func(e): return is_instance_valid(e) and e.alive and not e.aboard())
 	if mode == "build":
 		_update_ghost(mouse)
 	ghost.visible = mode == "build"
@@ -99,9 +100,9 @@ func _fog(d: float) -> void:
 	bytes.resize(src.size())
 	var k := minf(d * 5.0, 1.0)
 	for i in src.size():
-		fog_now[i] = lerpf(fog_now[i], [0.05, 0.42, 1.0][src[i]], k)
+		fog_now[i] = lerpf(fog_now[i], [0.3, 0.55, 1.0][src[i]], k)
 		bytes[i] = int(fog_now[i] * 255.0)
-	img.set_data(Team.FOG, Team.FOG, false, Image.FORMAT_L8, bytes)
+	img.set_data(world.map.fog_n, world.map.fog_n, false, Image.FORMAT_L8, bytes)
 	world.map.fog_texture.update(img)
 	for e in (world.units as Array) + (world.buildings as Array):
 		e.visible = world.sees(TEAM, e)
@@ -157,9 +158,10 @@ func ground(screen: Vector2) -> Vector2:
 	var t := 0.0
 	for i in 12:
 		var p := o + n * t
-		t += (p.y - GameMap.height(Vector2(p.x, p.z))) / -n.y * 0.9
+		t += (p.y - world.map.height(Vector2(p.x, p.z))) / -n.y * 0.9
 	var q := o + n * t
-	return Vector2(q.x, q.z).clamp(Vector2(-126, -126), Vector2(126, 126))
+	var edge := world.map.half - 2.0
+	return Vector2(q.x, q.z).clamp(Vector2(-edge, -edge), Vector2(edge, edge))
 
 func screen_of(e: Entity) -> Vector2:
 	return cam.unproject_position(e.get_global_transform_interpolated().origin + Vector3(0, 0.8, 0))
@@ -209,7 +211,7 @@ func grid_items() -> Array:
 	var b := my_building()
 	if b:
 		return Data.makes(b.key, world.teams[TEAM].faction) if b.done else []
-	return Data.BUILD_MENU if my_engineer() else []
+	return world.build_menu() if my_engineer() else []
 
 func select_box(r: Rect2, add: bool) -> void:
 	var hits := world.units.filter(func(u): return u.team == TEAM and r.has_point(screen_of(u)))
@@ -259,6 +261,23 @@ func sell() -> void:
 func stop() -> void:
 	world.issue(TEAM, {"type": "stop", "units": my_units()})
 
+func unload() -> void:
+	var why := world.issue(TEAM, {"type": "unload", "units": my_units()})
+	if why != "":
+		hud.deny(why)
+
+func guard_at(p: Vector2, e: Entity) -> void:
+	var list := my_units()
+	var why := world.issue(TEAM, {"type": "guard", "units": list, "pos": p, "target": e if e and e.team == TEAM else null})
+	if why != "":
+		hud.deny(why)
+	else:
+		audio.reply(list[0])
+		Effects.ping(world, world.at(p), Color("50b0ff"))
+
+func my_transport() -> bool:
+	return my_units().any(func(u): return u.def.has("seats"))
+
 func order_at(p: Vector2, e: Entity, attack_move := false) -> void:
 	var b := my_building()
 	if b:
@@ -274,6 +293,8 @@ func order_at(p: Vector2, e: Entity, attack_move := false) -> void:
 	if e and e.team != TEAM:
 		c = {"type": "attack", "units": list, "target": e}
 		color = Color("ff4040")
+	elif e is Unit and e.def.has("seats") and list.any(func(u): return u.seat() > 0):
+		c = {"type": "board", "units": list, "target": e}
 	elif e is Building and my_engineer():
 		c = {"type": "repair", "units": list, "target": e}
 	elif dep and list.any(func(u): return u.key == "hauler"):
@@ -287,14 +308,15 @@ func order_at(p: Vector2, e: Entity, attack_move := false) -> void:
 
 func _cell(mouse: Vector2) -> Vector2i:
 	var size: Vector2i = Data.BUILDINGS[build_key].size
-	return GameMap.cell_of(ground(mouse) - Vector2(size - Vector2i.ONE))
+	return world.map.cell_of(ground(mouse) - Vector2(size - Vector2i.ONE))
 
 func _update_ghost(mouse: Vector2) -> void:
 	var size: Vector2i = Data.BUILDINGS[build_key].size
 	var cell := _cell(mouse)
-	var mid := GameMap.center(cell) - Vector2.ONE + Vector2(size)
-	ghost.position = world.at(mid, 1.0)
-	ghost.mesh.size = Vector3(size.x * 2, 2, size.y * 2)
+	var mid := world.map.center(cell) - Vector2.ONE + Vector2(size)
+	var tall := 6.0 if Data.BUILDINGS[build_key].has("naval") else 2.0 # shows above the beach
+	ghost.position = world.at(mid, tall / 2.0)
+	ghost.mesh.size = Vector3(size.x * 2, tall, size.y * 2)
 	var ok := world.placement_error(TEAM, build_key, cell, my_engineer()) == ""
 	ghost.material_override.albedo_color = Color(0.3, 1, 0.4, 0.45) if ok else Color(1, 0.25, 0.2, 0.45)
 
@@ -339,6 +361,9 @@ func _left_press(ev: InputEventMouseButton) -> void:
 	elif mode == "amove":
 		mode = ""
 		order_at(ground(ev.position), pick(ev.position), true)
+	elif mode == "guard":
+		mode = ""
+		guard_at(ground(ev.position), pick(ev.position))
 	elif ev.double_click:
 		var e := pick(ev.position)
 		if e is Unit and e.team == TEAM:
@@ -353,7 +378,7 @@ func _key(ev: InputEventKey) -> void:
 		if ev.ctrl_pressed:
 			groups[n] = selected.duplicate()
 		elif groups.has(n):
-			_select(groups[n].filter(func(e): return is_instance_valid(e) and e.alive))
+			_select(groups[n].filter(func(e): return is_instance_valid(e) and e.alive and not e.aboard()))
 			var now := Time.get_ticks_msec() / 1000.0
 			if last_group[0] == n and now - last_group[1] < 0.4 and not selected.is_empty():
 				focus = selected[0].pos
@@ -380,5 +405,9 @@ func _key(ev: InputEventKey) -> void:
 			press(i, ev.shift_pressed)
 	elif ev.physical_keycode == KEY_A and not my_units().is_empty():
 		mode = "amove"
+	elif ev.physical_keycode == KEY_G and not my_units().is_empty():
+		mode = "guard"
+	elif ev.physical_keycode == KEY_U and my_transport():
+		unload()
 	elif ev.physical_keycode == KEY_S:
 		stop()

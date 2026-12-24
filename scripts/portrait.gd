@@ -1,6 +1,8 @@
 class_name Portrait extends TextureRect
 ## A small rendered picture of one unit or building, drawn once each time the subject changes.
 
+const SHIP_FRAME := 17.5 ## metres shown for every ship, so that big ships look big
+
 var view := SubViewport.new()
 var cam := Camera3D.new()
 var model: Node3D
@@ -50,13 +52,14 @@ func subject(key: String, faction: String) -> void:
 		if m.visible and not m.name.begins_with("Rotor"):
 			var a := m.global_transform * m.get_aabb()
 			bounds = a if bounds.size == Vector3.ZERO else bounds.merge(a)
-	# Models face +Z, so this looks at the front from slightly above.
+	# Models face +Z, so this looks at the front from slightly above. Ships are long, so theirs is steeper.
+	var ship: bool = Data.UNITS.has(key) and Data.UNITS[key].kind == "ship"
 	var mid := bounds.get_center()
-	cam.position = mid + Vector3(0.75, 0.5, 1.0).normalized() * (bounds.size.length() + 1.0)
+	cam.position = mid + (Vector3(0.4, 0.95, 0.75) if ship else Vector3(0.75, 0.5, 1.0)).normalized() * (bounds.size.length() + 1.0)
 	cam.look_at(mid)
 	var reach := Vector2.ZERO
 	for i in 8:
 		var q := cam.global_transform.affine_inverse() * bounds.get_endpoint(i)
 		reach = reach.max(Vector2(absf(q.x), absf(q.y)))
-	cam.size = maxf(reach.y, reach.x * size.y / size.x) * 2.06
+	cam.size = SHIP_FRAME if ship else maxf(reach.y, reach.x * size.y / size.x) * 2.06
 	view.render_target_update_mode = SubViewport.UPDATE_ONCE

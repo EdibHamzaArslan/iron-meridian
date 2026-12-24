@@ -6,17 +6,20 @@ var done := false
 var strip_user: Unit ## the one jet allowed on the strip
 var queue: Array = [] ## of {key, t}
 var rally := Vector2.INF
+var quay := Vector2.ZERO ## where a shipyard launches ships
 var door_until := 0.0 ## the door stays open until this time
 var pads: Array = [null, null, null, null] ## jets by parking pad
 
 func world_rect() -> Rect2:
-	return Rect2(Vector2(rect.position) * GameMap.CELL - Vector2(GameMap.HALF, GameMap.HALF), Vector2(rect.size) * GameMap.CELL)
+	return Rect2(Vector2(rect.position) * GameMap.CELL - Vector2(world.map.half, world.map.half), Vector2(rect.size) * GameMap.CELL)
 
 func dist_to(p: Vector2) -> float:
 	var r := world_rect()
 	return p.distance_to(p.clamp(r.position, r.end))
 
 func exit_point() -> Vector2:
+	if def.has("naval"):
+		return quay
 	return pos + Vector2(0, world_rect().size.y * 0.5 + 1.5)
 
 func pad_pos(i: int) -> Vector2:
@@ -32,7 +35,7 @@ func strip_end(slot: int) -> float:
 
 ## Where a jet turns in to land.
 func gate(slot: int) -> Vector2:
-	var edge := GameMap.HALF - 4.0
+	var edge := world.map.half - 4.0
 	return strip(strip_end(slot) + signf(strip_end(slot)) * 30.0).clamp(Vector2(-edge, -edge), Vector2(edge, edge))
 
 func take_strip(u: Unit) -> bool:
@@ -67,7 +70,7 @@ func tick(d: float) -> void:
 	if def.has("dmg") and not low:
 		cooldown -= d
 		if cooldown <= 0.0:
-			var t := world.acquire(self, attack_range())
+			var t := world.acquire(self, attack_range(), pos)
 			if t:
 				world.fire(self, t)
 			else:

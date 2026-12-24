@@ -2,9 +2,11 @@ class_name AI
 ## Computer commander. Uses only issue() and what its own fog of war shows.
 
 const PLAN := [["power", 1], ["barracks", 1], ["refinery", 1], ["factory", 1], ["power", 2], ["turret", 1], ["refinery", 2], ["airfield", 1], ["turret", 2], ["tech", 1], ["power", 3], ["factory", 2], ["turret", 4], ["barracks", 2], ["power", 4]]
+const FLEET := 12 ## most ships at once, so the land army keeps its share
 const WEIGHTS := {
 	"vanguard": 3.0, "pike": 3.0, "coyote": 1.5, "bison": 4.0, "skylance": 0.6, "heron": 0.4, "dragonfly": 2.0, "shrike": 1.2,
 	"rampart": 3.0, "breaker": 1.5, "ox": 4.0, "cicada": 1.0, "monsoon": 3.0, "basalt": 2.0, "swift": 0.7, "crane": 1.5,
+	"marlin": 1.5, "orca": 3.0, "leviathan": 2.0, "egret": 2.0, "mantis": 3.0, "typhoon": 2.0,
 }
 
 var world: World
@@ -16,6 +18,8 @@ var wave: Array = []
 var wave_hp := 0.0
 var wave_goal := Vector2.ZERO
 var searching := false
+var sailing := false
+var plan := PLAN
 var air_seen := 0
 var known := {} ## enemy buildings seen: id -> position
 var rng := RandomNumberGenerator.new()
@@ -24,6 +28,9 @@ func _init(w: World, t: int, easy := false, rng_seed := 1) -> void:
 	world = w
 	team = t
 	rng.seed = rng_seed
+	if w.map.has_sea():
+		plan = PLAN.duplicate()
+		plan.insert(8, ["shipyard", 1])
 	if easy:
 		next_wave = 420.0
 		world.teams[t].gather = 0.75
@@ -37,6 +44,7 @@ func tick(d: float) -> void:
 	var saving := _build()
 	_train(saving)
 	_fight()
+	_sail()
 
 ## Late on, both sides are poor and could rebuild forever. So it stops repairing, expanding
 ## and buying haulers, and puts everything into large attacks that finish the match.
@@ -90,7 +98,9 @@ func _build() -> int:
 	elif world.teams[team].low_power() and world.has_built(team, "hq"):
 		want = "power"
 	else:
-		for p in (PLAN if not last_stand() else PLAN.slice(0, 4)):
+		for p in (plan if not last_stand() else PLAN.slice(0, 4)):
+			if p[0] == "shipyard" and _shore_site(bases[0].pos).x < 0:
+				continue # no explored shore yet
 			if counts.get(p[0], 0) < p[1]:
 				want = p[0]
 				break
@@ -108,17 +118,29 @@ func _build() -> int:
 func _site(key: String, bases: Array) -> Vector2i:
 	var size: Vector2i = Data.BUILDINGS[key].size
 	var home: Vector2 = bases[0].pos
+	if key == "shipyard":
+		return _shore_site(home)
 	var anchor := home
 	if key == "turret":
-		anchor = home - home.normalized() * 30.0 + Vector2(rng.randf_range(-14, 14), rng.randf_range(-14, 14))
+		anchor = home + world.map.front(team) * 30.0 + Vector2(rng.randf_range(-14, 14), rng.randf_range(-14, 14))
 	for i in 220:
-		var p := anchor + Vector2.from_angle(i * 2.39996) * (2.0 if key == "turret" else 12.0 + 0.0) + Vector2.from_angle(i * 2.39996) * 2.2 * sqrt(float(i))
-		var cell := GameMap.cell_of(p) - size / 2
+		var way: Vector2 = Vector2.from_angle(i * 2.39996) * world.map.def.layout[team]
+		var p := anchor + way * (2.0 if key == "turret" else 12.0) + way * 2.2 * sqrt(float(i))
+		var cell := world.map.cell_of(p) - size / 2
 		var lane := Rect2i(cell, size).grow(2)
 		if bases.any(func(b): return b.rect.intersects(lane)):
 			continue
 		if world.placement_error(team, key, cell) == "":
 			return cell
+	return Vector2i(-1, -1)
+
+func _shore_site(home: Vector2) -> Vector2i:
+	var size: Vector2i = Data.BUILDINGS.shipyard.size
+	for r in range(40, 68, 2):
+		for i in 36:
+			var cell := world.map.cell_of(home + Vector2.from_angle(i * TAU / 36.0) * r) - size / 2
+			if world.placement_error(team, "shipyard", cell) == "":
+				return cell
 	return Vector2i(-1, -1)
 
 func _train(saving: int) -> void:
@@ -140,7 +162,9 @@ func _train(saving: int) -> void:
 			continue
 		if b.key == "hq":
 			continue
-		if b.rally == Vector2.INF:
+		if b.key == "shipyard" and _fleet().size() >= FLEET:
+			continue
+		if b.rally == Vector2.INF and b.key != "shipyard":
 			world.issue(team, {"type": "rally", "building": b, "pos": _rally()})
 		var pick := _pick(b)
 		if pick == "":
@@ -174,7 +198,26 @@ func _pick(b: Building) -> String:
 	return ""
 
 func _army() -> Array:
-	return world.units.filter(func(u): return u.team == team and u.def.has("dmg"))
+	return world.units.filter(func(u): return u.team == team and u.def.has("dmg") and not u.floats())
+
+func _fleet() -> Array:
+	return world.units.filter(func(u): return u.team == team and u.floats())
+
+## Ships gather, then sail against one known enemy building after another.
+func _sail() -> void:
+	var fleet := _fleet()
+	if fleet.size() < 2:
+		sailing = false
+	var ready := fleet.filter(func(u): return u.order == "idle")
+	if ready.is_empty():
+		return
+	var goal := _threat(true)
+	if goal == Vector2.INF:
+		sailing = sailing or fleet.size() >= 4 or last_stand()
+		if not sailing:
+			return
+		goal = world.map.def.start[1 - team] if known.is_empty() else known.values()[rng.randi() % known.size()]
+	world.issue(team, {"type": "amove", "units": ready, "pos": goal})
 
 func _fight() -> void:
 	var army := _army()
@@ -229,14 +272,14 @@ func _hp(list: Array) -> float:
 	return n
 
 func _rally() -> Vector2:
-	var s: Vector2 = GameMap.START[team]
-	return s - s.normalized() * 62.0 # outside the base, clear of building sites
+	var s: Vector2 = world.map.def.start[team]
+	return s + world.map.front(team) * 62.0 # outside the base, clear of building sites
 
-func _threat() -> Vector2:
+func _threat(at_sea := false) -> Vector2:
 	for u in world.units:
-		if u.team != team and u.def.has("dmg") and world.sees(team, u):
+		if u.floats() == at_sea and u.team != team and u.def.has("dmg") and world.sees(team, u):
 			for b in world.buildings:
-				if b.team == team and b.dist_to(u.pos) < 24.0:
+				if b.team == team and b.dist_to(u.pos) < (50.0 if at_sea else 24.0):
 					return u.pos
 	return Vector2.INF
 
@@ -251,12 +294,16 @@ func _goal() -> Vector2:
 			best = known[id]
 	if best != Vector2.INF:
 		return best
-	var start: Vector2 = GameMap.START[1 - team]
+	var start: Vector2 = world.map.def.start[1 - team]
 	if world.teams[team].fog_at(start) == 0:
 		return start
 	var p := Vector2.ZERO
 	for i in 30: # look where it has not been yet
-		p = Vector2(rng.randf_range(-115, 115), rng.randf_range(-115, 115))
+		var far: float = world.map.half - 13.0
+		var q := Vector2(rng.randf_range(-far, far), rng.randf_range(-far, far))
+		if not world.map.is_land(q):
+			continue
+		p = q
 		if world.teams[team].fog_at(p) == 0:
 			break
 	return p

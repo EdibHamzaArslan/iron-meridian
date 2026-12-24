@@ -1,4 +1,4 @@
-"""Builds every game model. Usage: blender -b --factory-startup -P tools/build_models.py -- OUT_DIR [units|buildings]
+"""Builds every game model. Usage: blender -b --factory-startup -P tools/build_models.py -- OUT_DIR [units|buildings|all] [NAME...]
 Coordinates below are Godot's: x right, y up, z forward. Separate named parts are moved by the game."""
 import bpy, bmesh, sys, math, os
 from mathutils import Matrix, Vector
@@ -159,6 +159,44 @@ def basalt(m):
     m.box("sand", (3.0, 0.95, 5.4), (0, 1.35, 0), top=(0.85, 0.85), bevel=0.1); m.both(lambda k: m.box("olive", (0.95, 0.2, 2.5), (1.75 * k, 1.28, 1.75))); m.both(lambda k: m.box("olive", (0.95, 0.2, 2.5), (1.75 * k, 1.28, -1.75))); m.box("Team", (2.5, 0.1, 0.8), (0, 1.85, -1.8))
     m.part("Turret", (0, 1.8, -0.1)); m.cyl("sand", 1.45, 1.0, (0, 0.5, 0), r2=1.0, n=6, bevel=0.08); m.box("olive", (0.9, 0.7, 0.8), (0, 0.5, 1.2)); m.cyl("dark", 0.24, 3.0, (0, 0.52, 2.9), 'z', n=8); m.cyl("olive", 0.34, 0.6, (0, 0.52, 4.2), 'z', n=8)
     m.cyl("Team", 0.5, 0.18, (0.3, 1.08, -0.2), n=8); m.both(lambda k: m.box("rust", (0.5, 0.6, 1.3), (1.5 * k, 0.55, -0.2)))
+def hull(m, c, length, w, h):
+    """Pointed hull with its waterline at y = 0."""
+    def shape(k): return [(-w / 2 * k, -length / 2), (w / 2 * k, -length / 2), (w / 2 * k, length * 0.18), (w * 0.22 * k, length * 0.42), (0, length / 2 * k), (-w * 0.22 * k, length * 0.42), (-w / 2 * k, length * 0.18)]
+    m.plate("rust", shape(0.9), 0.9, (0, -0.3, 0)); m.plate(c, shape(1.0), h, (0, 0.15 + h / 2, 0), bevel=0.06)
+    m.plate("Team", shape(1.015), 0.16, (0, h - 0.1, 0)); m.plate("dark", shape(0.93), 0.08, (0, h + 0.17, 0))
+def mast(m, y, z, h):
+    m.cyl("steel", 0.09, h, (0, y + h / 2, z), n=6); m.box("pale", (1.3, 0.14, 0.2), (0, y + h * 0.65, z)); m.box("dark", (0.8, 0.35, 0.14), (0, y + h * 0.9, z))
+def gun(m, c, pos, w, barrels, length):
+    m.part("Turret", pos); m.cyl("dark", w * 0.55, 0.2, (0, 0.1, 0)); m.box(c, (w, w * 0.5, w * 1.2), (0, 0.2 + w * 0.25, 0), top=(0.75, 0.7), bevel=0.06)
+    for x in barrels: m.cyl("dark", 0.09, length, (x, 0.2 + w * 0.28, w * 0.5 + length / 2), 'z', n=8)
+def marlin(m):
+    hull(m, "steel", 7.4, 2.3, 0.8); m.box("pale", (1.5, 0.9, 1.9), (0, 1.4, -0.5), top=(0.8, 0.7)); m.box("glass", (1.3, 0.3, 0.1), (0, 1.55, 0.33), rot=(-15, 0, 0)); m.box("Team", (1.1, 0.1, 0.9), (0, 1.9, -0.6))
+    mast(m, 1.9, -0.9, 1.3); m.both(lambda k: m.box("dark", (0.5, 0.5, 0.8), (0.6 * k, 1.1, -2.9))); gun(m, "steel", (0, 0.97, 1.4), 0.8, (-0.16, 0.16), 0.9)
+def orca(m):
+    hull(m, "steel", 12.5, 3.2, 1.1); m.box("pale", (2.4, 1.3, 3.4), (0, 1.9, -0.2), top=(0.8, 0.8)); m.box("steel", (1.8, 0.9, 1.7), (0, 2.95, 0.2), top=(0.8, 0.7)); m.box("glass", (1.6, 0.3, 0.1), (0, 3.05, 0.98), rot=(-15, 0, 0))
+    m.box("Team", (1.9, 0.1, 1.1), (0, 2.58, -1.2)); mast(m, 3.3, 0.0, 1.6); m.box("dark", (1.1, 0.9, 1.0), (0, 2.0, -2.5), top=(0.8, 0.8))
+    m.both(lambda k: [m.box("dark", (0.42, 0.06, 0.42), (0.5 * k, 1.34, 1.9 + 0.55 * i)) for i in range(3)]); m.box("slab", (2.4, 0.08, 2.4), (0, 1.32, -4.6)); m.box("pale", (0.9, 0.05, 0.15), (0, 1.38, -4.6)); gun(m, "pale", (0, 1.27, 4.0), 1.1, (0,), 1.7)
+def leviathan(m):
+    hull(m, "steel", 15.5, 4.0, 1.4); m.box("pale", (3.0, 1.2, 5.4), (0, 2.15, -2.2), top=(0.85, 0.9)); m.box("steel", (2.3, 1.2, 2.4), (0, 3.3, -1.4), top=(0.8, 0.75)); m.box("glass", (2.0, 0.35, 0.1), (0, 3.45, -0.35), rot=(-14, 0, 0))
+    m.box("Team", (2.2, 0.1, 1.6), (0, 2.78, -3.7)); mast(m, 3.8, -1.7, 1.5); m.cyl("dark", 0.55, 1.2, (0, 3.2, -3.7), r2=0.45, n=10); m.both(lambda k: m.box("dark", (0.35, 0.4, 0.9), (1.55 * k, 1.8, 0.9)))
+    gun(m, "steel", (0, 1.57, 2.9), 2.0, (-0.45, 0, 0.45), 3.0); m.box("Team", (0.5, 0.06, 1.2), (0, 1.22, 0))
+def pelican(m):
+    m.box("rust", (3.6, 0.9, 9.4), (0, -0.3, -0.2)); m.box("steel", (4.0, 0.7, 10.0), (0, 0.45, -0.2), bevel=0.06); m.box("dark", (3.0, 0.08, 7.0), (0, 0.83, 1.0)); m.box("Team", (4.06, 0.16, 10.06), (0, 0.62, -0.2))
+    m.both(lambda k: m.box("steel", (0.4, 1.0, 9.6), (1.8 * k, 1.25, -0.3))); m.box("pale", (3.0, 1.3, 0.25), (0, 1.35, 4.95), rot=(18, 0, 0)); m.both(lambda k: m.box("yellow", (0.18, 0.06, 5.6), (0.9 * k, 0.89, 1.2)))
+    m.box("pale", (3.4, 1.9, 1.9), (0, 1.8, -3.9), top=(0.85, 0.85)); m.box("glass", (2.8, 0.45, 0.1), (0, 2.25, -2.98), rot=(-8, 0, 0)); m.box("Team", (2.6, 0.1, 1.1), (0, 2.8, -4.0)); mast(m, 2.8, -4.2, 1.2)
+def egret(m):
+    hull(m, "olive", 7.6, 2.2, 0.75); m.box("sand", (1.4, 0.8, 1.6), (0, 1.3, 0.4), top=(0.8, 0.65)); m.box("glass", (1.2, 0.28, 0.1), (0, 1.45, 1.08), rot=(-18, 0, 0)); mast(m, 1.7, 0.1, 1.2); m.box("Team", (1.0, 0.1, 0.7), (0, 1.75, 0.3))
+    m.part("Turret", (0, 0.95, -1.7)); m.cyl("dark", 0.6, 0.15, (0, 0.07, 0)); m.both(lambda k: m.cyl("olive", 0.26, 2.0, (0.4 * k, 0.55, 0), 'z', n=8, rot=(-12, 0, 0))); m.both(lambda k: m.cyl("rust", 0.2, 0.06, (0.4 * k, 0.76, 1.0), 'z', n=8, rot=(-12, 0, 0)))
+def mantis(m):
+    hull(m, "olive", 12.0, 3.3, 1.1); m.box("sand", (2.5, 1.2, 4.0), (0, 1.85, -0.9), top=(0.9, 0.9)); m.box("olive", (2.0, 1.0, 1.5), (0, 2.9, 0.1), top=(0.85, 0.8)); m.box("glass", (1.7, 0.3, 0.1), (0, 3.0, 0.76), rot=(-12, 0, 0))
+    m.cyl("rust", 0.5, 1.5, (0, 3.0, -1.9), r2=0.4, n=10); m.box("Team", (2.1, 0.1, 0.8), (0, 2.48, -1.0)); mast(m, 3.4, -0.2, 1.4); m.both(lambda k: m.box("rust", (0.4, 0.5, 1.5), (1.35 * k, 1.5, 1.9)))
+    m.cyl("dark", 0.5, 0.4, (0, 1.4, -4.2)); m.both(lambda k: m.cyl("dark", 0.07, 1.2, (0.2 * k, 1.7, -4.8), 'z', n=6)); gun(m, "olive", (0, 1.27, 3.5), 1.3, (-0.25, 0.25), 1.7)
+def typhoon(m):
+    hull(m, "olive", 14.5, 4.0, 1.3); m.box("sand", (3.0, 1.9, 2.4), (0, 2.4, -4.2), top=(0.85, 0.8)); m.box("glass", (2.4, 0.35, 0.1), (0, 2.85, -3.08), rot=(-12, 0, 0)); m.box("Team", (2.3, 0.1, 1.4), (0, 3.38, -4.3)); mast(m, 3.4, -4.4, 1.7)
+    m.both(lambda k: m.cyl("rust", 0.35, 1.3, (0.9 * k, 2.1, -6.0), r2=0.28, n=8)); m.box("rust", (2.4, 0.5, 1.2), (0, 1.7, 3.9)); m.box("Team", (0.5, 0.06, 1.2), (0, 1.52, 2.9))
+    m.part("Turret", (0, 1.47, 0.2)); m.cyl("dark", 1.2, 0.3, (0, 0.15, 0)); m.box("olive", (2.6, 1.2, 3.2), (0, 1.1, 0), rot=(-20, 0, 0))
+    for x in (-0.9, -0.3, 0.3, 0.9):
+        for y in (-0.3, 0.3): m.cyl("rust", 0.22, 0.12, (x, 1.1 + 0.55 + y * 0.94, 1.5 + y * -0.34), 'z', n=8, rot=(-20, 0, 0))
 def engineer(m):
     wheels(m, (-0.85, 0.85), (-1.0, 1.0), 0.45); m.box("steel", (1.4, 0.35, 3.2), (0, 0.72, 0)); m.box("yellow", (1.5, 0.95, 1.0), (0, 1.3, 1.05), top=(0.9, 0.75)); m.box("glass", (1.3, 0.4, 0.08), (0, 1.45, 1.53), rot=(-10, 0, 0)); m.box("Team", (1.54, 0.14, 1.02), (0, 0.98, 1.05)); m.box("rust", (1.4, 0.4, 0.8), (0, 1.05, -0.05))
     m.part("Turret", (0, 0.95, -1.0)); m.cyl("dark", 0.4, 0.3, (0, 0.1, 0)); m.box("yellow", (0.25, 0.25, 2.2), (0, 0.95, 0.65), rot=(-32, 0, 0)); m.cyl("dark", 0.03, 0.8, (0, 1.15, 1.6), n=5); m.box("dark", (0.25, 0.2, 0.25), (0, 0.75, 1.6))
@@ -223,13 +261,19 @@ def turret(m, u):
     else: m.box("concrete", (2.9, 1.9, 2.9), (0, 1.1, 0), top=(0.7, 0.7), bevel=0.12)
     m.cyl("dark", 0.85, 0.2, (0, 2.1, 0)); m.part("Turret", (0, 2.2, 0)); c = "steel" if u else "olive"
     m.box(c, (1.5, 0.9, 1.8), (0, 0.45, 0), top=(0.75, 0.7), bevel=0.08); m.box("Team", (0.9, 0.08, 0.8), (0, 0.93, -0.1)); m.both(lambda k: m.cyl("dark", 0.11, 2.1, (0.3 * k, 0.5, 1.7), 'z', n=8))
+def shipyard(m, u):
+    """Stands in the water, open towards +z where ships leave. The quay is higher than a beach, which may reach under it."""
+    m.box("slab", (12, 4.8, 3.4), (0, 0.3, -4.3), bevel=0.1); m.both(lambda k: m.box("slab", (2.2, 4.8, 8.8), (4.9 * k, 0.3, 1.4), bevel=0.1)); m.both(lambda k: [m.cyl("dark", 0.28, 1.0, (5.6 * k, 3.0, z), n=8) for z in (-1, 2, 5)])
+    hall(m, u, (7.4, 3.6, 2.8), (0, 2.7, -4.3)); m.box("Team", (7.7, 0.4, 0.3), (0, 5.5, -2.85)); m.both(lambda k: m.box("yellow", (0.5, 6.2, 0.5), (4.9 * k, 5.8, 1.6)))
+    m.box("yellow", (10.6, 0.6, 0.8), (0, 9.0, 1.6)); m.box("dark", (1.0, 0.7, 1.1), (1.4, 8.5, 1.6)); m.cyl("steel", 0.05, 2.4, (1.4, 7.1, 1.6), n=5); m.both(lambda k: m.box("Team", (2.24, 0.08, 0.5), (4.9 * k, 2.73, 5.2)))
 
-UNITS = [vanguard, pike, rampart, breaker, coyote, bison, skylance, heron, dragonfly, shrike, swift, crane, ox, cicada, monsoon, basalt, engineer, hauler]
-BUILDINGS = [hq, power, refinery, barracks, factory, airfield, tech, turret]
+UNITS = [vanguard, pike, rampart, breaker, coyote, bison, skylance, heron, dragonfly, shrike, swift, crane, ox, cicada, monsoon, basalt, engineer, hauler, marlin, orca, leviathan, egret, mantis, typhoon, pelican]
+BUILDINGS = [hq, power, refinery, barracks, factory, airfield, tech, turret, shipyard]
 args = sys.argv[sys.argv.index("--") + 1:]
 what = args[1] if len(args) > 1 else "all"
+def chosen(fs): return [f for f in fs if len(args) < 3 or f.__name__ in args[2:]]
 if what in ("units", "all"):
-    for f in UNITS: m = Model(f.__name__); f(m); m.save(args[0])
+    for f in chosen(UNITS): m = Model(f.__name__); f(m); m.save(args[0])
 if what in ("buildings", "all"):
-    for f in BUILDINGS:
+    for f in chosen(BUILDINGS):
         for side in ("usa", "china"): m = Model(f.__name__ + "_" + side); f(m, side == "usa"); m.save(args[0])

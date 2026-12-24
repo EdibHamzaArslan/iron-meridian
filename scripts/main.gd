@@ -4,6 +4,7 @@ extends Node
 var match_root: Node
 var screen: CanvasLayer
 var easy := false
+var map_key := "saltpan"
 var player: Player
 
 func _ready() -> void:
@@ -47,13 +48,35 @@ func menu() -> void:
 	if match_root:
 		match_root.queue_free()
 		match_root = null
-	var v := _panel("IRON MERIDIAN", "Choose your side")
+	var v := _panel("IRON MERIDIAN", "Choose a map, then your side")
+	var maps := HBoxContainer.new()
+	maps.alignment = BoxContainer.ALIGNMENT_CENTER
+	maps.add_theme_constant_override("separation", 14)
+	v.add_child(maps)
+	var group := ButtonGroup.new()
+	for k in GameMap.MAPS:
+		_map_card(maps, group, k)
 	for k in Data.FACTIONS:
 		var f: Dictionary = Data.FACTIONS[k]
 		_add(v, "%s  |  %s" % [f.name, f.commander], f.color, start.bind(k))
 	var d := _add(v, "Difficulty: " + ("Easy" if easy else "Normal"), Color.WHITE, func(): easy = not easy)
 	d.pressed.connect(func(): d.text = "Difficulty: " + ("Easy" if easy else "Normal"))
 	_add(v, "Quit", Color.WHITE, func(): get_tree().quit())
+
+## A map picture with its name; the chosen one keeps a bright border.
+func _map_card(row: Control, group: ButtonGroup, k: String) -> void:
+	var b := Hud.button(GameMap.MAPS[k].name, Vector2(203, 210), Color("e8c35a"))
+	b.add_theme_font_size_override("font_size", 17)
+	b.name = k
+	b.icon = GameMap.picture(k)
+	b.expand_icon = true
+	b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+	b.toggle_mode = true
+	b.button_group = group
+	b.button_pressed = k == map_key
+	b.pressed.connect(func(): map_key = k)
+	row.add_child(b)
 
 func start(faction: String) -> void:
 	screen.queue_free()
@@ -63,7 +86,7 @@ func start(faction: String) -> void:
 	add_child(match_root)
 	var w := World.new()
 	match_root.add_child(w)
-	w.setup(faction, "china" if faction == "usa" else "usa")
+	w.setup(faction, "china" if faction == "usa" else "usa", map_key)
 	w.ais = [AI.new(w, 1, easy, randi())]
 	player = Player.new()
 	match_root.add_child(player)

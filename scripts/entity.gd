@@ -19,6 +19,13 @@ func armor() -> String:
 func is_air() -> bool:
 	return false
 
+func floats() -> bool:
+	return false
+
+## True while carried by a transport, out of play.
+func aboard() -> bool:
+	return false
+
 func dist_to(p: Vector2) -> float:
 	return pos.distance_to(p)
 

@@ -4,37 +4,28 @@ var player: Player
 var ground: ImageTexture
 
 func _ready() -> void:
-	var img := Image.create(GameMap.N, GameMap.N, false, Image.FORMAT_RGB8)
-	for x in GameMap.N:
-		for y in GameMap.N:
-			var h := GameMap.height(GameMap.center(Vector2i(x, y)))
-			var c := Color("a8967a").darkened(clampf(h / 9.0, 0, 0.5))
-			# Buildings are drawn as dots, so only permanent obstacles belong here.
-			if player.world.map.grid.is_point_solid(Vector2i(x, y)) and not player.world.buildings.any(func(b): return b.rect.has_point(Vector2i(x, y))):
-				c = Color("54483c")
-			img.set_pixel(x, y, c)
-	ground = ImageTexture.create_from_image(img)
+	ground = GameMap.picture(player.world.map.key)
 
 func _process(_d: float) -> void:
 	queue_redraw()
 
 func _to_map(p: Vector2) -> Vector2:
-	return (p + Vector2(128, 128)) / 256.0 * size
+	return (p / player.world.map.half + Vector2.ONE) / 2.0 * size
 
 func _draw() -> void:
 	var w := player.world
 	draw_texture_rect(ground, Rect2(Vector2.ZERO, size), false)
-	var cell := size / Team.FOG
+	var cell := size / w.map.fog_n
 	var fog := w.teams[Player.TEAM].fog
-	for y in Team.FOG:
+	for y in w.map.fog_n:
 		var x := 0
-		while x < Team.FOG: # merge equal cells into one strip
-			var v := fog[y * Team.FOG + x]
+		while x < w.map.fog_n: # merge equal cells into one strip
+			var v := fog[y * w.map.fog_n + x]
 			var from := x
-			while x < Team.FOG and fog[y * Team.FOG + x] == v:
+			while x < w.map.fog_n and fog[y * w.map.fog_n + x] == v:
 				x += 1
 			if v < 2:
-				draw_rect(Rect2(Vector2(from, y) * cell, Vector2((x - from) * cell.x, cell.y)), Color(0, 0, 0, 0.88 if v == 0 else 0.4))
+				draw_rect(Rect2(Vector2(from, y) * cell, Vector2((x - from) * cell.x, cell.y)), Color(0, 0, 0, 0.55 if v == 0 else 0.28))
 	for x in w.deposits:
 		if x.visible:
 			draw_circle(_to_map(x.pos), 3, Color("6fa8ff"))
@@ -51,7 +42,7 @@ func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), Color("3a4048"), false, 2)
 
 func _gui_input(ev: InputEvent) -> void:
-	var p: Vector2 = ev.position / size * 256.0 - Vector2(128, 128) if ev is InputEventMouse else Vector2.ZERO
+	var p: Vector2 = (ev.position / size * 2.0 - Vector2.ONE) * player.world.map.half if ev is InputEventMouse else Vector2.ZERO
 	if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_RIGHT:
 		player.order_at(p, null)
 	elif ev is InputEventMouse and ev.button_mask & MOUSE_BUTTON_MASK_LEFT:

@@ -42,10 +42,9 @@ func setup(p: Player) -> void:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 28)
 	top.add_child(row)
-	for l in [clock, power, money]:
+	for l in [clock, power]:
 		l.add_theme_font_size_override("font_size", 20)
 		row.add_child(l)
-	money.add_theme_color_override("font_color", accent.lightened(0.3))
 
 	log_box.position = Vector2(16, 14)
 	log_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -61,6 +60,21 @@ func setup(p: Player) -> void:
 	line.set_anchors_preset(Control.PRESET_TOP_WIDE)
 	line.offset_bottom = 3
 	bar.add_child(line)
+	# Money sits in a tab on the middle of the bar's top edge.
+	var tab := PanelContainer.new()
+	tab.add_theme_stylebox_override("panel", box(Color(0.07, 0.08, 0.1, 0.96)))
+	tab.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tab.custom_minimum_size.x = 136
+	tab.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP, Control.PRESET_MODE_MINSIZE)
+	tab.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	tab.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	tab.offset_top = 0
+	tab.offset_bottom = 0
+	bar.add_child(tab)
+	money.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	money.add_theme_font_size_override("font_size", 20)
+	money.add_theme_color_override("font_color", accent.lightened(0.3))
+	tab.add_child(money)
 	var mm := Minimap.new()
 	mm.player = p
 	mm.position = Vector2(8, 11)
@@ -143,7 +157,7 @@ func say(text: String) -> void:
 func _process(_d: float) -> void:
 	var w := player.world
 	var t := w.teams[Player.TEAM]
-	money.text = "Credits %d" % t.credits
+	money.text = "$%d" % t.credits
 	power.text = "Power %d / %d%s" % [t.used, t.made, "  LOW" if t.low_power() else ""]
 	power.add_theme_color_override("font_color", Color("ff6050") if t.low_power() else Color("c8d0d8"))
 	clock.text = "%02d:%02d" % [int(w.time) / 60, int(w.time) % 60]
@@ -165,7 +179,7 @@ func _selection() -> void:
 	var b := player.my_building()
 	if s.is_empty():
 		title.text = ""
-		info.text = "Drag to select. Right click to move, attack or gather. A then click: attack-move. H: headquarters."
+		info.text = "Drag to select. Right click to move, attack or gather. A then click: attack-move. G then click: guard. H: headquarters."
 	elif s.size() == 1:
 		var e: Entity = s[0]
 		title.text = e.def.name
@@ -174,6 +188,12 @@ func _selection() -> void:
 			info.text += "    Cost %d\n%s\nStrong: %s    Weak: %s" % [e.def.cost, e.def.role, e.def.strong, e.def.weak]
 			if e.def.has("ammo"):
 				info.text += "    Ammo %d / %d" % [e.ammo, e.def.ammo]
+			if e.def.has("seats") and e.team == Player.TEAM:
+				var names := {}
+				for r in e.riders:
+					names[r.def.name] = names.get(r.def.name, 0) + 1
+				info.text += "\nSeats %d / %d. " % [e.def.seats - e.seats_left(), e.def.seats]
+				info.text += ", ".join(names.keys().map(func(k): return "%s x%d" % [k, names[k]])) + ". Right click land to unload there." if names else "Select land units and right click this ship to board."
 		elif not e.done:
 			info.text += "\nUnder construction, %d%%. Right click it with an Engineer Truck to continue." % int(e.progress * 100)
 	else:
@@ -196,6 +216,8 @@ func _selection() -> void:
 	if b and not b.queue.is_empty():
 		info.text += "\nProducing %s, %d%%" % [Data.item(q[0]).name, int(100.0 * b.queue[0].t / Data.item(q[0]).time)]
 	var kind := "building" if b else ("units" if not player.my_units().is_empty() and player.my_engineer() == null else "")
+	if kind == "units" and player.my_transport():
+		kind = "transport"
 	if kind != shown_actions:
 		shown_actions = kind
 		_clear(actions)
@@ -203,7 +225,9 @@ func _selection() -> void:
 		if kind == "building":
 			list = [["Sell (Del)", player.sell]]
 		elif kind == "units":
-			list = [["Attack-move (A)", func(): player.mode = "amove"], ["Stop (S)", player.stop]]
+			list = [["Attack-move (A)", func(): player.mode = "amove"], ["Guard (G)", func(): player.mode = "guard"], ["Stop (S)", player.stop]]
+		elif kind == "transport":
+			list = [["Unload (U)", player.unload], ["Attack-move (A)", func(): player.mode = "amove"], ["Guard (G)", func(): player.mode = "guard"], ["Stop (S)", player.stop]]
 		for a in list:
 			var x := button(a[0], Vector2(120, 30), accent)
 			x.pressed.connect(a[1])

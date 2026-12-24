@@ -66,6 +66,6 @@ func play(sound: String, db := -6.0, pitch := 1.0) -> void:
 ## The short reply a unit gives when selected or ordered.
 func reply(e: Entity) -> void:
 	if e is Unit:
-		play({"inf": "inf", "veh": "veh"}.get(e.def.kind, "air"), -8.0, randf_range(0.95, 1.06))
+		play({"inf": "inf", "veh": "veh", "ship": "veh"}.get(e.def.kind, "air"), -8.0, randf_range(0.95, 1.06))
 	else:
 		play("click", -8.0)
