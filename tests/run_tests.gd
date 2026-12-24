@@ -51,6 +51,9 @@ func rules() -> void:
 	var site := hq.rect.position + Vector2i(10, 0)
 	var path := w.map.find_path(w.map.def.start[0], w.map.def.start[1])
 	check(path.size() > 20 and path[-1].distance_to(w.map.def.start[1]) < 20.0, "bases are connected by a path")
+	check(not w.units.any(func(u): return u.key == "hauler"), "no hauler before the first refinery")
+	run(w, 60.0)
+	check(w.teams.all(func(t): return t.credits == 5000), "both sides start with 5000 credits and get none for free")
 	check(w.issue(0, {"type": "build", "units": [eng], "key": "barracks", "cell": site}) == "Requires Power Plant", "prerequisite enforced")
 	check(w.issue(0, {"type": "build", "units": [eng], "key": "power", "cell": hq.rect.position}) != "", "cannot build on a building")
 	check(w.issue(1, {"type": "stop", "units": [eng]}) != "", "cannot command enemy units")
@@ -68,7 +71,7 @@ func rules() -> void:
 	put(w, 0, "refinery", hq.rect.position + Vector2i(-9, -1))
 	c = w.teams[0].credits
 	run(w, 60.0)
-	check(w.teams[0].credits > c, "haulers earn credits (+%d in 60 s, 2 haulers)" % (w.teams[0].credits - c))
+	check(w.teams[0].credits > c, "haulers earn credits (+%d in 60 s, 1 hauler)" % (w.teams[0].credits - c))
 	put(w, 0, "factory", hq.rect.position + Vector2i(-1, 9))
 	var air := put(w, 0, "airfield", hq.rect.position + Vector2i(9, 8))
 	put(w, 0, "tech", hq.rect.position + Vector2i(-10, 9))

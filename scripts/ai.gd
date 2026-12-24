@@ -1,8 +1,10 @@
 class_name AI
 ## Computer commander. Uses only issue() and what its own fog of war shows.
 
-const PLAN := [["power", 1], ["barracks", 1], ["refinery", 1], ["factory", 1], ["power", 2], ["turret", 1], ["refinery", 2], ["airfield", 1], ["turret", 2], ["tech", 1], ["power", 3], ["factory", 2], ["turret", 4], ["barracks", 2], ["power", 4]]
+const PLAN := [["power", 1], ["refinery", 1], ["barracks", 1], ["factory", 1], ["power", 2], ["turret", 1], ["refinery", 2], ["airfield", 1], ["turret", 2], ["tech", 1], ["power", 3], ["factory", 2], ["turret", 4], ["barracks", 2], ["power", 4]]
 const FLEET := 12 ## most ships at once, so the land army keeps its share
+const SHIP_FUND := 1300 ## saved for each of the first two ships
+const SPARE := ["tech", "airfield", "shipyard", "turret", "barracks", "factory"] ## sold in this order to buy a hauler
 const WEIGHTS := {
 	"vanguard": 3.0, "pike": 3.0, "coyote": 1.5, "bison": 4.0, "skylance": 0.6, "heron": 0.4, "dragonfly": 2.0, "shrike": 1.2,
 	"rampart": 3.0, "breaker": 1.5, "ox": 4.0, "cicada": 1.0, "monsoon": 3.0, "basalt": 2.0, "swift": 0.7, "crane": 1.5,
@@ -46,8 +48,8 @@ func tick(d: float) -> void:
 	_fight()
 	_sail()
 
-## Late on, both sides are poor and could rebuild forever. So it stops repairing, expanding
-## and buying haulers, and puts everything into large attacks that finish the match.
+## Late on, both sides are poor and could rebuild forever. So it stops repairing and
+## expanding, and puts everything but haulers into large attacks that finish the match.
 func last_stand() -> bool:
 	return world.time >= World.LATE
 
@@ -147,11 +149,16 @@ func _train(saving: int) -> void:
 	var t := world.teams[team]
 	var haulers := mine("hauler").size()
 	var army := _army().size()
-	# Without haulers there is no economy, so nothing else is trained until one is queued.
-	var broke := haulers == 0 and world.has_built(team, "refinery") and not owned().any(func(b): return b.key == "refinery" and not b.queue.is_empty()) and not last_stand()
+	var broke := _broke(haulers)
+	if broke:
+		_raise_cash(haulers)
+	# Ships cost more than most land units, so without savings the army always spends the money first.
+	var navy := 0
+	if army >= 6 and _fleet().size() < 2 and owned().any(func(b): return b.key == "shipyard" and b.done and b.queue.is_empty()):
+		navy = SHIP_FUND
 	for b in owned():
 		# Rifles barely scratch buildings, so late money goes to vehicles.
-		if last_stand() and (b.key == "refinery" or (b.key == "barracks" and world.has_built(team, "factory"))):
+		if last_stand() and b.key == "barracks" and world.has_built(team, "factory"):
 			continue
 		if not b.done or b.queue.size() >= 2 or (broke and b.key != "refinery"):
 			continue
@@ -169,9 +176,33 @@ func _train(saving: int) -> void:
 		var pick := _pick(b)
 		if pick == "":
 			continue
-		var hold := saving if army >= 6 else saving / 3
+		var hold := (saving if army >= 6 else saving / 3) + navy
+		if navy > 0 and b.key == "shipyard":
+			hold = 0
 		if t.credits >= Data.item(pick).cost + hold:
 			world.issue(team, {"type": "train", "building": b, "key": pick})
+
+## True while income must be restored before anything else is trained.
+func _broke(haulers: int) -> bool:
+	if world.nearest_deposit(team, Vector2.ZERO) == null:
+		return false
+	if not world.has_built(team, "refinery"):
+		return world.has_built(team, "hq") or not mine("engineer").is_empty()
+	return haulers < 2 and not owned().any(func(b): return b.key == "refinery" and not b.queue.is_empty())
+
+## Sells one building when no hauler is left and there is no money to get one.
+func _raise_cash(haulers: int) -> void:
+	var refs := owned().filter(func(b): return b.key == "refinery")
+	if haulers > 0 or refs.any(func(b): return not b.done):
+		return
+	var need: int = Data.BUILDINGS.refinery.cost if refs.is_empty() else Data.UNITS.hauler.cost
+	if world.teams[team].credits >= need:
+		return
+	for key in SPARE:
+		for b in owned():
+			if b.key == key and b.done:
+				world.issue(team, {"type": "sell", "building": b})
+				return
 
 func _pick(b: Building) -> String:
 	var total := 0.0

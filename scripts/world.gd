@@ -7,7 +7,7 @@ signal exploded(at: Vector3, size: float)
 signal ignited(at: Vector3)
 signal finished(winner: int)
 
-const LATE := 1200.0 ## after this, income climbs faster and the AI goes all in
+const LATE := 1200.0 ## after this the AI goes all in
 const BURN_TIME := 6.0
 const BURN_RADIUS := 4.0
 
@@ -24,7 +24,6 @@ var winner := -1
 var manual := false ## tests step the world themselves
 var fog_t := 0.0
 var fire_t := 0.0
-var stipend_t := 0.0
 var buckets := {}
 var alert_t := [-99.0, -99.0]
 
@@ -51,7 +50,6 @@ func setup(faction_a: String, faction_b: String, map_key := "saltpan") -> void:
 		hq.done = true
 		hq.hp = hq.max_hp
 		add_unit(i, "engineer", s + Vector2(-4, 10))
-		add_unit(i, "hauler", s + Vector2(4, 10)).set_order("harvest")
 		if map.has_sea():
 			teams[i].reveal(s, 76.0) # each side knows its own island and the water around it
 	_power()
@@ -65,12 +63,6 @@ func step(d: float) -> void:
 	if winner >= 0:
 		return
 	time += d
-	stipend_t += d
-	if stipend_t >= 1.0:
-		# Small steady income so a side without haulers can recover. It grows, so late games end.
-		stipend_t -= 1.0
-		for t in teams:
-			t.credits += 4 + int(time / 120.0 + maxf(time - LATE, 0.0) / 15.0)
 	buckets.clear()
 	for u in units:
 		var c := Vector2i((u.pos / 4.0).floor())

@@ -2,6 +2,14 @@
 
 Newest version first. Each version has its own folder in `build/`.
 
+## 0.4.0 (2026-12-24)
+
+### Game mechanics
+- Matches no longer start with a Hauler. Your first one arrives with your first Refinery.
+- Both sides start with $5,000 and no longer get automatic income. Money only comes from Haulers, selling buildings and refunds.
+- The computer builds its Refinery before its Barracks, and keeps buying Haulers late in the match.
+- The computer sells a building if it has no Hauler and cannot afford one, and saves up for its first ships.
+
 ## 0.3.0 (2026-12-24)
 
 ### Game mechanics

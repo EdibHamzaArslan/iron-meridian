@@ -55,7 +55,7 @@ commander skill trees, superweapons, map editor, controller or touch support.
 Main menu -> choose side and difficulty (Easy, Normal) -> match -> result screen
 with time, units built and units lost -> menu.
 
-Each side starts with a Headquarters, one Engineer Truck, one Hauler and 5,000
+Each side starts with a Headquarters, one Engineer Truck and 5,000
 credits. A side loses when all its buildings are destroyed.
 
 ## Economy
