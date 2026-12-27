@@ -30,6 +30,13 @@ const BUILDINGS := {
 		"role": "Builds ships. Place it in the water near a shore"},
 	"turret": {"name": "Defence Turret", "cost": 800, "time": 14.0, "hp": 1000, "size": Vector2i(2, 2), "power": -15, "needs": "barracks", "sight": 28.0, "makes": [],
 		"range": 23.0, "dmg": 45.0, "cd": 1.1, "dtype": "shell", "hits": "ga", "shot": 70.0},
+	# Superpowers, one per side. strike.dmg is "blast" damage: a healthy Headquarters just survives either of them.
+	"dark_eagle": {"name": "Dark Eagle", "side": "usa", "single": true, "cost": 5000, "time": 45.0, "hp": 1800, "size": Vector2i(6, 6), "power": -50, "needs": "tech", "sight": 20.0, "makes": [],
+		"role": "Superpower. A hypersonic missile: one deadly hit in a small circle",
+		"strike": {"name": "Dark Eagle", "charge": 180.0, "radius": 11.0, "delay": 5.0, "dmg": 1950.0}},
+	"sky_swarm": {"name": "Sky Swarm", "side": "china", "single": true, "cost": 5000, "time": 45.0, "hp": 1800, "size": Vector2i(6, 6), "power": -50, "needs": "tech", "sight": 20.0, "makes": [],
+		"role": "Superpower. A swarm of drones dives on everything in a wide circle",
+		"strike": {"name": "Sky Swarm", "charge": 240.0, "radius": 22.0, "delay": 6.0, "lasts": 15.0, "dives": 45, "dmg": 280.0, "max_hits": 8}},
 }
 const BUILD_MENU := ["power", "refinery", "barracks", "factory", "airfield", "tech", "turret", "hq", "bank"]
 
@@ -70,6 +77,13 @@ const UPGRADES := {
 	"add_plates": {"name": "Add-on Plates", "side": "china", "cost": 1500, "time": 35.0, "unit": "ox", "role": "Ox: +30% health"},
 	"incendiary": {"name": "Incendiary Rockets", "side": "china", "cost": 1500, "time": 35.0, "unit": "monsoon", "role": "Monsoon: leaves burning ground"},
 }
+
+## The building that holds a side's superpower.
+static func superpower(faction: String) -> String:
+	for k in BUILDINGS:
+		if BUILDINGS[k].has("strike") and BUILDINGS[k].side == faction:
+			return k
+	return ""
 
 static func item(key: String) -> Dictionary:
 	return UNITS[key] if UNITS.has(key) else UPGRADES[key]

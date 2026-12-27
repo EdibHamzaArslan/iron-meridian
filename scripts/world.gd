@@ -6,6 +6,8 @@ signal fired(from: Entity, to: Vector3)
 signal exploded(at: Vector3, size: float)
 signal ignited(at: Vector3)
 signal paid(bank: Building)
+signal launched(strike: Strike)
+signal removed(e: Entity) ## killed or sold, about to be freed
 signal finished(winner: int)
 
 const LATE := 1200.0 ## after this the AI goes all in
@@ -19,6 +21,7 @@ var buildings: Array[Building] = []
 var deposits: Array[Deposit] = []
 var shots: Array = []
 var fires: Array = []
+var strikes: Array[Strike] = []
 var ais: Array = []
 var time := 0.0
 var winner := -1
@@ -83,6 +86,10 @@ func step(d: float) -> void:
 			b.tick(d)
 	_shots(d)
 	_fires(d)
+	for s in strikes.duplicate():
+		s.tick(d)
+		if s.over():
+			strikes.erase(s)
 	fog_t -= d
 	if fog_t <= 0.0:
 		fog_t = 0.3
@@ -107,9 +114,19 @@ func unreachable(e: Entity, t: Entity) -> bool:
 		return false
 	return (e.floats() or t is Unit) and t.dist_to(e.pos) > e.attack_range()
 
-## What an Engineer Truck can build on this map.
-func build_menu() -> Array:
-	return Data.BUILD_MENU + (["shipyard"] if map.has_sea() else [])
+## What an Engineer Truck of a side can build on this map.
+func build_menu(team: int) -> Array:
+	return Data.BUILD_MENU + [Data.superpower(teams[team].faction)] + (["shipyard"] if map.has_sea() else [])
+
+## True if the side has all it may have of this building.
+func at_limit(team: int, key: String) -> bool:
+	return Data.BUILDINGS[key].has("single") and buildings.any(func(b): return b.team == team and b.key == key)
+
+func strike_building(team: int) -> Building:
+	for b in buildings:
+		if b.team == team and b.done and b.def.has("strike"):
+			return b
+	return null
 
 func sees(team: int, e: Entity) -> bool:
 	return not e.aboard() and (e.team == team or teams[team].fog_at(e.pos) == 2)
@@ -199,6 +216,8 @@ func claim_pad(u: Unit) -> Building:
 
 ## Empty string when allowed, otherwise the reason.
 func placement_error(team: int, key: String, cell: Vector2i, builder: Unit = null) -> String:
+	if at_limit(team, key):
+		return "You can only have one " + Data.BUILDINGS[key].name
 	var r := Rect2i(cell, Data.BUILDINGS[key].size)
 	var lo := INF
 	var hi := -INF
@@ -360,6 +379,8 @@ func issue(team: int, c: Dictionary) -> String:
 			if u.key != "engineer" or not Data.BUILDINGS.has(c.key):
 				return "Needs an Engineer Truck"
 			var def: Dictionary = Data.BUILDINGS[c.key]
+			if c.key not in build_menu(team):
+				return "Cannot be built here"
 			if def.needs != "" and not has_built(team, def.needs):
 				return "Requires " + Data.BUILDINGS[def.needs].name
 			if teams[team].credits < def.cost:
@@ -406,6 +427,18 @@ func _building_command(b: Building, c: Dictionary) -> String:
 			b.queue.remove_at(c.index)
 		"rally":
 			b.rally = c.pos
+		"strike":
+			if not b.def.has("strike") or not b.done:
+				return "No superpower here"
+			if b.charge < 1.0:
+				return "%s is ready in %s" % [b.def.strike.name, Hud.clock_text(b.charge_left())]
+			b.charge = 0.0
+			var s := Strike.new(self, b, c.pos)
+			strikes.append(s)
+			message.emit(b.team, b.def.strike.name + " launched")
+			message.emit(1 - b.team, "Warning: %s attack incoming!" % b.def.strike.name)
+			launched.emit(s)
+			_fog()
 		"sell":
 			for q in b.queue:
 				t.credits += Data.item(q.key).cost
@@ -476,7 +509,9 @@ func start_building(u: Unit, key: String, cell: Vector2i) -> Building:
 
 func building_done(b: Building) -> void:
 	_power()
-	message.emit(b.team, b.def.name + " ready")
+	message.emit(b.team, b.def.name + (" built, charging" if b.def.has("strike") else " ready"))
+	if b.def.has("strike"):
+		message.emit(1 - b.team, "Warning: the enemy built a %s. Find it before it can attack" % b.def.name)
 	if b.key == "refinery":
 		spawn(b, "hauler")
 
@@ -533,6 +568,7 @@ func kill(e: Entity, _by: int) -> void:
 	e.alive = false
 	teams[e.team].lost += 1
 	units.erase(e)
+	removed.emit(e)
 	for r in e.riders:
 		r.position = e.position
 		kill(r, _by)
@@ -545,6 +581,7 @@ func kill(e: Entity, _by: int) -> void:
 func _remove_building(b: Building) -> void:
 	b.alive = false
 	buildings.erase(b)
+	removed.emit(b)
 	map.set_blocked(b.rect, false)
 	b.queue_free()
 	_power()
@@ -644,3 +681,5 @@ func _fog() -> void:
 			teams[e.team].reveal(e.pos, e.def.sight)
 	for e in buildings:
 		teams[e.team].reveal(e.pos, e.def.sight if e.done else 8.0)
+	for s in strikes:
+		teams[s.team].reveal(s.pos, s.sight())

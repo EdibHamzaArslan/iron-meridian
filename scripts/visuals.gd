@@ -46,6 +46,13 @@ static func unit(key: String, faction: String) -> Node3D:
 static func building(key: String, faction: String) -> Node3D:
 	return _model(key + "_" + faction, faction)
 
+## A missile or drone sent by a superpower.
+static func craft(file: String, faction: String) -> Node3D:
+	var root := _model(file, faction)
+	for m: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
+		m.layers = 2
+	return root
+
 static func deposit() -> Node3D:
 	var root := Node3D.new()
 	for i in 9:

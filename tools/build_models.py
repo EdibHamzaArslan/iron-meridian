@@ -275,8 +275,61 @@ def shipyard(m, u):
     hall(m, u, (7.4, 3.6, 2.8), (0, 2.7, -4.3)); m.box("Team", (7.7, 0.4, 0.3), (0, 5.5, -2.85)); m.both(lambda k: m.box("yellow", (0.5, 6.2, 0.5), (4.9 * k, 5.8, 1.6)))
     m.box("yellow", (10.6, 0.6, 0.8), (0, 9.0, 1.6)); m.box("dark", (1.0, 0.7, 1.1), (1.4, 8.5, 1.6)); m.cyl("steel", 0.05, 2.4, (1.4, 7.1, 1.6), n=5); m.both(lambda k: m.box("Team", (2.24, 0.08, 0.5), (4.9 * k, 2.73, 5.2)))
 
+# --- superpowers: one building per side, and the craft they send ---
+def eagle_missile(m):
+    """The glide body on its booster, nose towards +z."""
+    m.cyl("pale", 0.42, 4.4, (0, 0, -0.9), 'z', n=16); m.cyl("Team", 0.44, 0.35, (0, 0, 0.7), 'z', n=16); m.cyl("dark", 0.44, 0.2, (0, 0, -0.6), 'z', n=16)
+    m.cyl("dark", 0.40, 2.2, (0, 0, 2.4), 'z', r2=0.03, n=16); m.cyl("dark", 0.3, 0.4, (0, 0, -3.2), 'z', r2=0.4, n=12)
+    m.both(lambda k: m.plate("dark", [(0, 1.0), (0.75 * k, -0.7), (0, -0.7)], 0.06, (0.3 * k, 0, 1.6)))
+    for a in range(4): m.box("steel", (0.06, 0.8, 0.8), (0.6 * math.cos(math.radians(45 + a * 90)), 0.6 * math.sin(math.radians(45 + a * 90)), -2.6), rot=(0, 0, a * 90 - 45), top=(1, 0.5))
+def dark_eagle(m, u):
+    """A launcher trailer on a blast pad. The Arm with two tubes tips up around its rear end."""
+    base(m, 12, 12); m.cyl("dark", 3.0, 0.06, (0, 0.34, -3.0), n=20); m.cyl("yellow", 3.2, 0.04, (0, 0.33, -3.0), n=20)
+    hall(m, True, (2.6, 2.6, 5), (-4.3, 0.3, 1.6)); m.box("glass", (2.0, 0.6, 0.12), (-4.3, 2.0, 4.12))
+    m.cyl("steel", 0.1, 3.2, (-4.3, 4.5, 0.4), n=6); m.cyl("pale", 1.1, 0.3, (-4.3, 5.9, 0.6), r2=0.35, rot=(40, 0, 0)); m.cyl("lamp", 0.1, 0.2, (-4.3, 6.4, 0), n=6)
+    m.box("olive", (2.7, 0.5, 8.4), (0.4, 1.35, 0.2)); m.box("dark", (1.5, 0.4, 8.0), (0.4, 1.0, 0.2))
+    for z in (-3.0, -1.7, -0.4, 2.6): m.both(lambda k: m.cyl("rubber", 0.6, 0.5, (0.4 + 1.25 * k, 0.9, z), 'x', n=14)); m.both(lambda k: m.cyl("steel", 0.28, 0.54, (0.4 + 1.25 * k, 0.9, z), 'x', n=8))
+    m.box("olive", (2.7, 1.7, 1.7), (0.4, 2.0, 4.5), top=(0.9, 0.75), shift=-0.12); m.box("glass", (2.2, 0.65, 0.12), (0.4, 2.35, 5.22), rot=(-14, 0, 0)); m.box("Team", (2.74, 0.22, 1.6), (0.4, 1.5, 4.5))
+    m.both(lambda k: [m.box("steel", (0.5, 0.3, 0.7), (0.4 + 1.9 * k, 0.5, z)) or m.box("steel", (0.9, 0.2, 0.25), (0.4 + 1.5 * k, 1.1, z)) for z in (-3.9, 1.4)])
+    m.box("concrete", (7.5, 2.2, 0.6), (0.4, 1.2, -5.4), top=(0.95, 0.5)); m.box("Team", (7.0, 0.25, 0.7), (0.4, 1.9, -5.35))
+    for x in (4.0, 5.0): m.cyl("pale", 0.45, 3.2, (x, 0.9, 2.6), 'z', n=12); m.box("dark", (0.8, 0.3, 2.6), (x, 0.45, 2.6))
+    m.box("steel", (1.7, 1.5, 1.7), (4.5, 1.0, -1.2)); m.box("yellow", (1.72, 0.2, 1.72), (4.5, 1.5, -1.2))
+    m.part("Arm", (0.4, 1.9, -3.7))
+    m.box("steel", (2.3, 0.25, 6.6), (0, -0.05, 3.2))
+    def tube(k):
+        m.cyl("olive", 0.56, 6.9, (0.62 * k, 0.6, 3.3), 'z', n=16)
+        for z in (0.2, 2.3, 4.4, 6.5): m.cyl("dark", 0.61, 0.18, (0.62 * k, 0.6, z), 'z', n=16)
+        m.cyl("Team", 0.585, 0.5, (0.62 * k, 0.6, 5.5), 'z', n=16); m.cyl("dark", 0.42, 0.9, (0.62 * k, 0.6, 7.1), 'z', r2=0.05, n=14)
+    m.both(tube)
+def swarm_drone(m):
+    m.box("dark", (0.28, 0.2, 1.3), (0, 0, 0), top=(0.6, 0.7)); m.plate("dark", [(0, 0.35), (1.0, -0.45), (1.0, -0.65), (0, -0.35), (-1.0, -0.65), (-1.0, -0.45)], 0.05, (0, 0, 0))
+    m.cyl("lamp", 0.1, 0.12, (0, 0.02, 0.66), 'z', n=8); m.cyl("steel", 0.32, 0.03, (0, 0, -0.7), 'z', n=10)
+def swarm_carrier(m, y=0.0):
+    """A long-winged jet drone with a belly bay, nose towards +z."""
+    m.box("pale", (1.7, 1.25, 7.0), (0, y, 0.2), top=(0.7, 0.86), bevel=0.25); m.box("pale", (1.3, 0.9, 1.6), (0, y - 0.05, 4.2), top=(0.5, 0.4), bevel=0.2)
+    m.box("dark", (1.3, 0.12, 4.2), (0, y - 0.65, 0.2)); m.cyl("dark", 0.28, 0.3, (0, y - 0.6, 3.9), n=10)
+    m.plate("pale", [(0, 1.4), (5.6, -0.3), (5.6, -1.0), (0, -0.9), (-5.6, -1.0), (-5.6, -0.3)], 0.16, (0, y + 0.25, 0.4))
+    m.both(lambda k: m.plate("Team", [(0, 0.3), (0.9 * k, 0.02), (0.9 * k, -0.62), (0, -0.62)], 0.19, (4.5 * k, y + 0.25, 0.4)))
+    m.cyl("steel", 0.55, 2.4, (0, y + 0.95, -2.1), 'z', n=14); m.cyl("dark", 0.43, 0.1, (0, y + 0.95, -0.88), 'z', n=14); m.cyl("lamp", 0.32, 0.1, (0, y + 0.95, -3.32), 'z', n=12)
+    m.both(lambda k: m.box("pale", (0.12, 1.7, 1.2), (0.95 * k, y + 0.9, -3.0), rot=(0, 0, -28 * k), top=(1, 0.6))); m.box("Team", (1.74, 0.2, 1.0), (0, y + 0.1, 2.2))
+    for x in (-2.2, 2.2): m.cyl("dark", 0.2, 1.3, (x, y - 0.05, 0.3), 'z', n=8)
+def sky_swarm(m, u):
+    """A launch pad for the carrier between racks of drones."""
+    base(m, 12, 12); m.cyl("dark", 4.9, 0.08, (0, 0.33, 0.8), n=8); m.cyl("Team", 4.4, 0.05, (0, 0.38, 0.8), n=32); m.cyl("dark", 4.1, 0.05, (0, 0.4, 0.8), n=32); m.box("yellow", (0.3, 0.04, 7.0), (0, 0.44, 0.8))
+    hall(m, False, (4.2, 3.4, 2.6), (-3.4, 0.3, -4.4)); m.box("glass", (2.6, 0.6, 0.15), (-3.4, 2.7, -3.15)); m.cyl("rust", 0.09, 4.2, (-4.6, 6.0, -4.6), n=6); m.cyl("lamp", 0.16, 0.2, (-4.6, 8.1, -4.6), n=6)
+    m.cyl("rust", 1.0, 0.25, (-2.6, 5.0, -4.6), r2=0.3, rot=(35, 20, 0)); m.cyl("steel", 0.1, 1.2, (-2.6, 4.4, -4.6), n=6)
+    for i in range(3):
+        x = 0.5 + i * 2.0; m.box("olive", (1.7, 2.6, 2.2), (x, 1.6, -4.6)); m.box("Team", (1.74, 0.2, 2.24), (x, 2.75, -4.6))
+        for r in range(3):
+            for c in range(2): m.box("dark", (0.62, 0.55, 0.1), (x - 0.38 + c * 0.76, 0.85 + r * 0.7, -3.48)); m.box("lamp", (0.08, 0.08, 0.06), (x - 0.38 + c * 0.76, 0.85 + r * 0.7, -3.42))
+    m.both(lambda k: [m.cyl("lamp", 0.12, 0.25, (5.3 * k, 0.45, z), n=6) for z in (-2, 1, 4)])
+    m.both(lambda k: m.box("steel", (0.25, 1.1, 0.3), (0.8 * k, 0.9, -1.0))); m.box("steel", (0.25, 0.9, 0.3), (0, 0.8, 4.2))
+    m.part("Payload", (0, 2.1, 0.8)); swarm_carrier(m)
+
 UNITS = [vanguard, pike, rampart, breaker, coyote, bison, skylance, heron, dragonfly, shrike, swift, crane, ox, cicada, monsoon, basalt, engineer, hauler, marlin, orca, leviathan, egret, mantis, typhoon, pelican]
 BUILDINGS = [hq, power, refinery, barracks, factory, airfield, tech, turret, shipyard, bank]
+ONE_SIDED = [(dark_eagle, "usa"), (sky_swarm, "china")]
+CRAFT = [eagle_missile, swarm_drone, swarm_carrier]
 args = sys.argv[sys.argv.index("--") + 1:]
 what = args[1] if len(args) > 1 else "all"
 def chosen(fs): return [f for f in fs if len(args) < 3 or f.__name__ in args[2:]]
@@ -285,3 +338,6 @@ if what in ("units", "all"):
 if what in ("buildings", "all"):
     for f in chosen(BUILDINGS):
         for side in ("usa", "china"): m = Model(f.__name__ + "_" + side); f(m, side == "usa"); m.save(args[0])
+    for f, side in ONE_SIDED:
+        if f in chosen([f]): m = Model(f.__name__ + "_" + side); f(m, side == "usa"); m.save(args[0])
+    for f in chosen(CRAFT): m = Model(f.__name__); f(m); m.save(args[0])

@@ -27,6 +27,8 @@ func _draw() -> void:
 			draw_polyline(pts, c, 1.5, true)
 		if chosen or e.hp < e.max_hp - 1.0:
 			_bar(p - Vector2(0, r * px * 0.8 + 14), maxf(r * px * 1.6, 22), e.hp / e.max_hp, c if e.hp > e.max_hp * 0.35 else Color("ffb030"))
+		if player.mode == "strike" and player.aim.visible and not mine and not e.is_air() and e.dist_to(Vector2(player.aim.position.x, player.aim.position.z)) <= player.aim.size.x * 0.5:
+			draw_arc(p, maxf(r * px * 0.6, 9.0), 0, TAU, 20, Color("ffd040"), 2.5) # would be hit
 		if e is Building and mine:
 			if not e.done:
 				_bar(p - Vector2(0, r * px * 0.8 + 22), r * px * 1.6, e.progress, Color("f0f0f0"))

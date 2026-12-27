@@ -1,7 +1,7 @@
 class_name AI
 ## Computer commander. Uses only issue() and what its own fog of war shows.
 
-const PLAN := [["power", 1], ["refinery", 1], ["barracks", 1], ["factory", 1], ["power", 2], ["turret", 1], ["refinery", 2], ["bank", 1], ["airfield", 1], ["turret", 2], ["bank", 2], ["tech", 1], ["power", 3], ["factory", 2], ["bank", 3], ["turret", 4], ["barracks", 2], ["power", 4], ["bank", 5]]
+const PLAN := [["power", 1], ["refinery", 1], ["barracks", 1], ["factory", 1], ["power", 2], ["turret", 1], ["refinery", 2], ["bank", 1], ["airfield", 1], ["turret", 2], ["bank", 2], ["tech", 1], ["power", 3], ["factory", 2], ["bank", 3], ["superpower", 1], ["turret", 4], ["barracks", 2], ["power", 4], ["bank", 5]]
 const FLEET := 12 ## most ships at once, so the land army keeps its share
 const SHIP_FUND := 3250 ## saved for each of the first two ships
 const SPARE := ["tech", "airfield", "shipyard", "turret", "barracks", "factory"] ## sold in this order to buy a hauler
@@ -30,8 +30,8 @@ func _init(w: World, t: int, easy := false, rng_seed := 1) -> void:
 	world = w
 	team = t
 	rng.seed = rng_seed
+	plan = PLAN.map(func(p): return [Data.superpower(w.teams[t].faction), 1] if p[0] == "superpower" else p)
 	if w.map.has_sea():
-		plan = PLAN.duplicate()
 		plan.insert(9, ["shipyard", 1])
 	if easy:
 		next_wave = 420.0
@@ -45,6 +45,7 @@ func tick(d: float) -> void:
 	_observe()
 	var saving := _build()
 	_train(saving)
+	_strike()
 	_fight()
 	_sail()
 
@@ -116,6 +117,20 @@ func _build() -> int:
 		if cell.x >= 0:
 			world.issue(team, {"type": "build", "units": [free[0]], "key": want, "cell": cell})
 	return def.cost
+
+## Fires the superpower where it catches the most enemy buildings it has seen.
+func _strike() -> void:
+	var b := world.strike_building(team)
+	if b == null or b.charge < 1.0 or known.is_empty():
+		return
+	var best := Vector2.INF
+	var most := 0
+	for p: Vector2 in known.values():
+		var n := known.values().filter(func(q): return p.distance_to(q) <= b.def.strike.radius).size()
+		if n > most:
+			most = n
+			best = p
+	world.issue(team, {"type": "strike", "building": b, "pos": best})
 
 func _site(key: String, bases: Array) -> Vector2i:
 	var size: Vector2i = Data.BUILDINGS[key].size

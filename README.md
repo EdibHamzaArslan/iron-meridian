@@ -13,6 +13,7 @@ A single-player real-time strategy game made with Godot 4.8. Build a base, gathe
 - **Two sides** with their own soldiers, vehicles, aircraft and warships
 - **Two maps:** Saltpan Crossing, a desert, and Twin Bridges, three islands with naval combat and troop transports
 - **Economy:** start with $5,000, then earn money by sending Haulers to collect alloy and building Banks, which pay slowly but never run out
+- **Superpowers:** after a Tech Lab, each side can build one. The USA gets Dark Eagle, a hypersonic missile (3 minute countdown, small circle), and China gets Sky Swarm, a cloud of attack drones (4 minutes, wide circle)
 - **Computer opponent** with Easy and Normal difficulty
 - **Fog of war,** upgrades, and jets that return to the airfield to rearm
 
@@ -26,6 +27,7 @@ A single-player real-time strategy game made with Godot 4.8. Build a base, gathe
 | Right click | Move, attack, gather or board a transport |
 | A, then click | Attack-move |
 | G, then click | Guard an area, unit or building |
+| T, then click | Launch your superpower |
 | S | Stop |
 | U | Unload a transport |
 | Ctrl + 1–9, then 1–9 | Save and recall a group |

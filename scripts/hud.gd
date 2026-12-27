@@ -22,6 +22,8 @@ var grid := GridContainer.new()
 var shown_items := []
 var shown_queue := []
 var shown_actions := ""
+var my_strike := button("", Vector2(230, 38), Color("ff5030"))
+var foe_strike := Label.new()
 
 func setup(p: Player) -> void:
 	player = p
@@ -45,6 +47,20 @@ func setup(p: Player) -> void:
 	for l in [clock, power]:
 		l.add_theme_font_size_override("font_size", 20)
 		row.add_child(l)
+
+	# Countdowns of both sides' superpowers, under the clock.
+	var powers := VBoxContainer.new()
+	powers.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, 8)
+	powers.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	powers.offset_top = 56
+	powers.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(powers)
+	my_strike.pressed.connect(p.aim_strike)
+	foe_strike.add_theme_stylebox_override("normal", box(Color(0.25, 0.05, 0.04, 0.85)))
+	foe_strike.add_theme_color_override("font_color", Color("ff8070"))
+	foe_strike.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	for n in [my_strike, foe_strike]:
+		powers.add_child(n)
 
 	log_box.position = Vector2(16, 14)
 	log_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -116,6 +132,9 @@ static func box(c: Color) -> StyleBoxFlat:
 	s.set_content_margin_all(8)
 	return s
 
+static func clock_text(secs: float) -> String:
+	return "%d:%02d" % [ceili(secs) / 60, ceili(secs) % 60]
+
 static func button(text: String, size: Vector2, accent_color: Color) -> Button:
 	var b := Button.new()
 	b.text = text
@@ -161,9 +180,23 @@ func _process(_d: float) -> void:
 	power.text = "Power %d / %d%s" % [t.used, t.made, "  LOW" if t.low_power() else ""]
 	power.add_theme_color_override("font_color", Color("ff6050") if t.low_power() else Color("c8d0d8"))
 	clock.text = "%02d:%02d" % [int(w.time) / 60, int(w.time) % 60]
+	_powers()
 	_selection()
 	_grid()
 	_portrait()
+
+func _powers() -> void:
+	var b := player.world.strike_building(Player.TEAM)
+	my_strike.visible = b != null
+	if b:
+		var ready := b.charge >= 1.0
+		my_strike.text = "LAUNCH %s (T)" % b.def.strike.name.to_upper() if ready else "%s  %s" % [b.def.strike.name, clock_text(b.charge_left())]
+		var face: StyleBoxFlat = my_strike.get_theme_stylebox("normal")
+		face.bg_color = Color("8a1f10").lerp(Color("d8401c"), 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.006)) if ready else Color("20252c")
+	var foe := player.world.strike_building(1 - Player.TEAM)
+	foe_strike.visible = foe != null
+	if foe:
+		foe_strike.text = "Enemy %s  %s" % [foe.def.strike.name, "READY" if foe.charge >= 1.0 else clock_text(foe.charge_left())]
 
 ## Shows the item under the mouse in the build grid, otherwise the first thing selected.
 func _portrait() -> void:
@@ -198,6 +231,8 @@ func _selection() -> void:
 			info.text += "\nUnder construction, %d%%. Right click it with an Engineer Truck to continue." % int(e.progress * 100)
 		elif e.def.has("pays") and e.team == Player.TEAM:
 			info.text += "\nEarns $%d every %d seconds, half as fast on low power. %d%% to the next payment." % [e.def.pays, e.def.pay_time, int(e.pay_t / e.def.pay_time * 100)]
+		elif e.def.has("strike") and e.team == Player.TEAM:
+			info.text += "\n%s. %s" % [e.def.role, "Ready: press T, then click the target." if e.charge >= 1.0 else "Ready in %s, half as fast on low power." % clock_text(e.charge_left())]
 	else:
 		title.text = "%d selected" % s.size()
 		var c := {}
@@ -220,12 +255,16 @@ func _selection() -> void:
 	var kind := "building" if b else ("units" if not player.my_units().is_empty() and player.my_engineer() == null else "")
 	if kind == "units" and player.my_transport():
 		kind = "transport"
+	if b and b.def.has("strike"):
+		kind = "strike"
 	if kind != shown_actions:
 		shown_actions = kind
 		_clear(actions)
 		var list := []
 		if kind == "building":
 			list = [["Sell (Del)", player.sell]]
+		elif kind == "strike":
+			list = [["Launch (T)", player.aim_strike], ["Sell (Del)", player.sell]]
 		elif kind == "units":
 			list = [["Attack-move (A)", func(): player.mode = "amove"], ["Guard (G)", func(): player.mode = "guard"], ["Stop (S)", player.stop]]
 		elif kind == "transport":
@@ -257,7 +296,7 @@ func _grid() -> void:
 	for i in items.size():
 		var def := _def(items[i])
 		var need: String = def.get("needs", "")
-		var ok: bool = (need == "" or w.has_built(Player.TEAM, need)) and w.teams[Player.TEAM].credits >= def.cost and not w.teams[Player.TEAM].upgrades.has(items[i])
+		var ok: bool = (need == "" or w.has_built(Player.TEAM, need)) and w.teams[Player.TEAM].credits >= def.cost and not w.teams[Player.TEAM].upgrades.has(items[i]) and not (Data.BUILDINGS.has(items[i]) and w.at_limit(Player.TEAM, items[i]))
 		grid.get_child(i).modulate.a = 1.0 if ok else 0.45
 
 func _def(key: String) -> Dictionary:
@@ -268,6 +307,8 @@ func _describe(key: String) -> String:
 	var out: String = d.name + ": " + d.get("role", "power %+d" % d.get("power", 0))
 	if d.has("pays"):
 		out += ".  $%d every %d seconds, half as fast on low power" % [d.pays, d.pay_time]
+	if d.has("strike"):
+		out += ".  Ready every %s" % clock_text(d.strike.charge)
 	if d.has("strong"):
 		out += ".  Strong: %s.  Weak: %s" % [d.strong, d.weak]
 	if d.get("needs", "") != "":

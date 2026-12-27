@@ -109,6 +109,8 @@ static func _make_fire(radius: float) -> void:
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	m.vertex_color_use_as_albedo = true
 	_flame_mesh.material = m
+
+static func _make_scorch() -> void:
 	var dark := Gradient.new()
 	dark.offsets = PackedFloat32Array([0.0, 0.65, 1.0])
 	dark.colors = PackedColorArray([Color(0.09, 0.06, 0.04, 0.85), Color(0.12, 0.08, 0.05, 0.7), Color(0.12, 0.08, 0.05, 0.0)])
@@ -122,6 +124,8 @@ static func _make_fire(radius: float) -> void:
 static func fire(parent: Node3D, at: Vector3, radius: float, secs: float) -> void:
 	if not _flame:
 		_make_fire(radius)
+	if not _scorch:
+		_make_scorch()
 	var root := Node3D.new()
 	root.position = at
 	root.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
@@ -144,3 +148,118 @@ static func fire(parent: Node3D, at: Vector3, radius: float, secs: float) -> voi
 	t.tween_interval(p.lifetime)
 	t.tween_property(mark, "modulate:a", 0.0, 1.5)
 	t.tween_callback(root.queue_free)
+
+# --- superpowers ---
+static var _circle: ImageTexture
+static var _puff: ImageTexture
+
+## A target circle painted onto the ground and everything on it.
+static func circle(parent: Node3D, radius: float, c: Color) -> Decal:
+	if not _circle:
+		var n := 256
+		var img := Image.create(n, n, true, Image.FORMAT_RGBA8)
+		for y in n:
+			for x in n:
+				var p := (Vector2(x, y) + Vector2(0.5, 0.5)) / n * 2.0 - Vector2.ONE
+				var r := p.length()
+				var a := 0.0
+				if r < 0.985:
+					a = 0.16 + 0.2 * r * r
+					if r > 0.94 or absf(r - 0.5) < 0.008 or (minf(absf(p.x), absf(p.y)) < 0.012 and (r < 0.12 or r > 0.78)):
+						a = 1.0
+				img.set_pixel(x, y, Color(a, a, a, a))
+		img.generate_mipmaps()
+		_circle = ImageTexture.create_from_image(img)
+	var d := Decal.new()
+	d.texture_albedo = _circle
+	d.texture_emission = _circle
+	d.emission_energy = 1.6
+	d.modulate = c
+	d.cull_mask = 1 # not on flying craft, which are on layer 2
+	d.upper_fade = 0.01
+	d.lower_fade = 0.01
+	d.size = Vector3(radius * 2.0, 60.0, radius * 2.0)
+	d.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	parent.add_child(d)
+	return d
+
+static func scorch(parent: Node3D, at: Vector3, radius: float, secs: float) -> void:
+	if not _scorch:
+		_make_scorch()
+	var mark := Decal.new()
+	mark.texture_albedo = _scorch
+	mark.size = Vector3(radius * 2.0, 4.0, radius * 2.0)
+	mark.position = at
+	mark.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	parent.add_child(mark)
+	var t := mark.create_tween()
+	t.tween_interval(secs)
+	t.tween_property(mark, "modulate:a", 0.0, 4.0)
+	t.tween_callback(mark.queue_free)
+
+## Soft billows for fire, smoke and dust. o may set any ParticleProcessMaterial property.
+static func billow(parent: Node3D, at: Vector3, amount: int, life: float, size: float, colors: Array, o := {}) -> GPUParticles3D:
+	if not _puff:
+		var noise := FastNoiseLite.new()
+		noise.frequency = 0.045
+		var img := Image.create(64, 64, true, Image.FORMAT_RGBA8)
+		for y in 64:
+			for x in 64:
+				var r := Vector2(x - 31.5, y - 31.5).length() / 32.0
+				var a := clampf((1.0 - r) * 1.7 + noise.get_noise_2d(x, y) * 0.7, 0.0, 1.0) * clampf((1.0 - r) * 4.0, 0.0, 1.0)
+				var light := clampf(1.0 - y / 64.0 * 0.45 + noise.get_noise_2d(x + 90, y) * 0.35, 0.0, 1.0)
+				img.set_pixel(x, y, Color(light, light, light, a))
+		img.generate_mipmaps()
+		_puff = ImageTexture.create_from_image(img)
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.vertex_color_use_as_albedo = true
+	m.albedo_texture = _puff
+	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	m.billboard_keep_scale = true
+	m.proximity_fade_enabled = true
+	m.proximity_fade_distance = 1.0
+	var quad := QuadMesh.new()
+	quad.size = Vector2.ONE * size
+	quad.material = m
+	var p := GPUParticles3D.new()
+	p.draw_pass_1 = quad
+	p.amount = amount
+	p.lifetime = life
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	p.visibility_aabb = AABB(Vector3.ONE * -80.0, Vector3.ONE * 160.0)
+	var mat := ParticleProcessMaterial.new()
+	mat.direction = Vector3.UP
+	mat.gravity = Vector3.ZERO
+	mat.angle_min = -180.0
+	mat.angle_max = 180.0
+	mat.angular_velocity_min = -25.0
+	mat.angular_velocity_max = 25.0
+	mat.scale_min = 0.6
+	mat.scale_max = 1.3
+	var grow := Curve.new()
+	grow.add_point(Vector2(0, 0.35))
+	grow.add_point(Vector2(0.3, 0.8))
+	grow.add_point(Vector2(1, 1.0))
+	mat.scale_curve = CurveTexture.new()
+	mat.scale_curve.curve = grow
+	var g := Gradient.new()
+	g.offsets = PackedFloat32Array(range(colors.size()).map(func(i): return float(i) / (colors.size() - 1)))
+	g.colors = PackedColorArray(colors)
+	var ramp := GradientTexture1D.new()
+	ramp.use_hdr = true
+	ramp.gradient = g
+	mat.color_ramp = ramp
+	for k in o:
+		mat.set(k, o[k])
+	p.process_material = mat
+	p.position = at
+	parent.add_child(p)
+	return p
+
+## Makes a billow burst once and clean itself up.
+static func once(p: GPUParticles3D, explosive := 1.0) -> void:
+	p.one_shot = true
+	p.explosiveness = explosive
+	p.finished.connect(p.queue_free)

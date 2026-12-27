@@ -17,9 +17,11 @@ var groups := {}
 var last_group := [-1, 0.0]
 var drag_from := Vector2.INF
 var panning := false
-var mode := "" ## "", "amove", "guard", "build"
+var mode := "" ## "", "amove", "guard", "build", "strike"
 var build_key := ""
 var ghost: MeshInstance3D
+var aim: Decal ## the circle a superpower would hit
+var shake := 0.0 ## metres the camera jumps, from big explosions
 var fog_now := PackedFloat32Array()
 
 func setup(w: World) -> void:
@@ -55,12 +57,16 @@ func setup(w: World) -> void:
 	ghost.material_override = m
 	ghost.visible = false
 	add_child(ghost)
+	aim = Effects.circle(self, 1.0, Color("ff5030"))
+	aim.visible = false
 	fog_now.resize(world.map.fog_n * world.map.fog_n)
 	focus = world.map.def.start[TEAM] + Vector2(6, 2)
 	world.fired.connect(_on_fired)
 	world.exploded.connect(func(at, size): if world.teams[TEAM].fog_at(Vector2(at.x, at.z)) == 2: Effects.boom(world, at, size))
 	world.ignited.connect(func(at): Effects.fire(world, at, World.BURN_RADIUS, World.BURN_TIME))
 	world.paid.connect(func(b): if b.team == TEAM: Effects.money(world, b.position + Vector3(0, 9, 0), b.def.pays))
+	world.launched.connect(func(s): StrikeFx.new(self, s))
+	world.removed.connect(func(e): selected.erase(e))
 	add_child(audio)
 	audio.setup(self)
 	_camera()
@@ -86,6 +92,10 @@ func _process(d: float) -> void:
 	if mode == "build":
 		_update_ghost(mouse)
 	ghost.visible = mode == "build"
+	shake = maxf(shake - shake * d * 4.0 - d * 0.05, 0.0)
+	if mode == "strike":
+		_update_aim(mouse)
+	aim.visible = mode == "strike"
 	_fog(d)
 
 func _camera() -> void:
@@ -93,6 +103,7 @@ func _camera() -> void:
 	var back := Vector3(sin(yaw), 0, cos(yaw)) * zoom * 0.62
 	cam.position = at + back + Vector3(0, zoom * 0.8, 0)
 	cam.look_at(at)
+	cam.position += Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * shake
 
 func _fog(d: float) -> void:
 	var img := world.map.fog_image
@@ -124,6 +135,8 @@ func _physics_process(d: float) -> void:
 				rotor.rotation.y += d * (22.0 if r == "Rotor" else -22.0)
 		if e is Building:
 			model.scale.y = maxf(0.08, e.progress)
+			if e.def.has("strike"):
+				_animate_strike(e, model, d)
 			var door := model.get_node_or_null("Door")
 			if door: # rolls up into the lintel
 				door.scale.y = move_toward(door.scale.y, 0.08 if world.time < e.door_until else 1.0, d * 1.6)
@@ -132,6 +145,16 @@ func _physics_process(d: float) -> void:
 				door.position.y = door.get_meta("top") - door.get_aabb().end.y * door.scale.y
 		else:
 			_animate_unit(e, model, d)
+
+## The launcher rises for the last seconds of the countdown, and the next craft appears some time after a launch.
+func _animate_strike(b: Building, model: Node3D, d: float) -> void:
+	var arm := model.get_node_or_null("Arm")
+	if arm:
+		var up: bool = b.done and b.charge_left() < 8.0
+		arm.rotation.x = move_toward(arm.rotation.x, -1.45 if up else 0.0, d * 0.3)
+	var craft := model.get_node_or_null("Payload")
+	if craft:
+		craft.visible = b.done and b.charge > 0.1
 
 func _animate_unit(u: Unit, model: Node3D, d: float) -> void:
 	var moved: float = u.pos.distance_to(u.get_meta("was", u.pos))
@@ -212,7 +235,7 @@ func grid_items() -> Array:
 	var b := my_building()
 	if b:
 		return Data.makes(b.key, world.teams[TEAM].faction) if b.done else []
-	return world.build_menu() if my_engineer() else []
+	return world.build_menu(TEAM) if my_engineer() else []
 
 func select_box(r: Rect2, add: bool) -> void:
 	var hits := world.units.filter(func(u): return u.team == TEAM and r.has_point(screen_of(u)))
@@ -249,11 +272,39 @@ func press(i: int, many := false) -> void:
 	var def: Dictionary = Data.BUILDINGS[key]
 	if def.needs != "" and not world.has_built(TEAM, def.needs):
 		hud.deny("Requires " + Data.BUILDINGS[def.needs].name)
+	elif world.at_limit(TEAM, key):
+		hud.deny("You can only have one " + def.name)
 	elif world.teams[TEAM].credits < def.cost:
 		hud.deny("Not enough credits")
 	else:
 		mode = "build"
 		build_key = key
+
+## Starts choosing where the superpower hits.
+func aim_strike() -> void:
+	var b := world.strike_building(TEAM)
+	if b == null:
+		hud.deny("No superpower built")
+	elif b.charge < 1.0:
+		hud.deny("%s is ready in %s" % [b.def.strike.name, Hud.clock_text(b.charge_left())])
+	else:
+		mode = "strike"
+		audio.play("click", -8.0)
+
+func _update_aim(mouse: Vector2) -> void:
+	var b := world.strike_building(TEAM)
+	if b == null: # destroyed or sold while aiming
+		mode = ""
+		return
+	aim.position = world.at(ground(mouse))
+	aim.size = Vector3(b.def.strike.radius * 2.0, 60.0, b.def.strike.radius * 2.0)
+
+func strike_at(p: Vector2) -> void:
+	mode = ""
+	var b := world.strike_building(TEAM)
+	var why := world.issue(TEAM, {"type": "strike", "building": b, "pos": p}) if b else "No superpower built"
+	if why != "":
+		hud.deny(why)
 
 func sell() -> void:
 	if my_building():
@@ -362,6 +413,8 @@ func _left_press(ev: InputEventMouseButton) -> void:
 	elif mode == "amove":
 		mode = ""
 		order_at(ground(ev.position), pick(ev.position), true)
+	elif mode == "strike":
+		strike_at(ground(ev.position))
 	elif mode == "guard":
 		mode = ""
 		guard_at(ground(ev.position), pick(ev.position))
@@ -400,6 +453,8 @@ func _key(ev: InputEventKey) -> void:
 		if hq:
 			_select([hq])
 			focus = hq.pos
+	elif ev.physical_keycode == KEY_T:
+		aim_strike()
 	elif grid_active():
 		var i := GRID_KEYS.find(ev.physical_keycode)
 		if i >= 0:

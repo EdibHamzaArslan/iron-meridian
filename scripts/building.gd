@@ -7,6 +7,7 @@ var strip_user: Unit ## the one jet allowed on the strip
 var queue: Array = [] ## of {key, t}
 var rally := Vector2.INF
 var pay_t := 0.0 ## time since a bank last paid
+var charge := 0.0 ## a superpower is ready at 1
 var quay := Vector2.ZERO ## where a shipyard launches ships
 var door_until := 0.0 ## the door stays open until this time
 var pads: Array = [null, null, null, null] ## jets by parking pad
@@ -53,6 +54,10 @@ func construct(d: float) -> void:
 		done = true
 		world.building_done(self)
 
+## Seconds until the superpower is ready.
+func charge_left() -> float:
+	return (1.0 - charge) * def.strike.charge * (2.0 if world.teams[team].low_power() else 1.0)
+
 func queued_jets() -> int:
 	return queue.filter(func(q): return Data.item(q.key).get("kind", "") == "jet").size()
 
@@ -74,6 +79,11 @@ func tick(d: float) -> void:
 			pay_t -= def.pay_time
 			world.teams[team].earn(def.pays)
 			world.paid.emit(self)
+	if def.has("strike") and charge < 1.0:
+		charge = minf(charge + d * (0.5 if low else 1.0) / float(def.strike.charge), 1.0)
+		if charge >= 1.0:
+			world.message.emit(team, def.strike.name + " ready to launch")
+			world.message.emit(1 - team, "Warning: the enemy %s can attack now" % def.strike.name)
 	if def.has("dmg") and not low:
 		cooldown -= d
 		if cooldown <= 0.0:

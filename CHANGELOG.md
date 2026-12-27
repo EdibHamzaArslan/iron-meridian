@@ -2,6 +2,19 @@
 
 Newest version first. Each version has its own folder in `build/`.
 
+## 0.5.0 (2026-12-27)
+
+### Superpowers
+- Each side can build one superpower after a Tech Lab, for $5,000. Press T, then click the target.
+- **Dark Eagle (USA):** a hypersonic missile, ready every 3 minutes. One deadly hit in a small circle.
+- **Sky Swarm (China):** 45 attack drones, ready every 4 minutes. They dive on a wide circle for 15 seconds.
+- Both sides see the countdown. The target area is visible during the strike, then the fog slowly closes.
+- The computer opponent builds and fires them too.
+
+### Economy
+- Units cost about 2.5 times as much.
+- New building: the Bank, which slowly earns money.
+
 ## 0.4.0 (2026-12-24)
 
 ### Game mechanics

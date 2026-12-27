@@ -34,6 +34,7 @@ func _initialize() -> void:
 			jets()
 			guarding()
 			burning()
+			superpowers()
 			bridges()
 			navy()
 			transport()
@@ -94,6 +95,40 @@ func rules() -> void:
 		if b.team == 0:
 			w.issue(0, {"type": "sell", "building": b})
 	check(w.winner == 1, "losing every building ends the match")
+	w.free()
+
+func superpowers() -> void:
+	var w := make()
+	var hq := own(w, 1, "hq")
+	var home := own(w, 0, "hq").rect.position
+	check("dark_eagle" in w.build_menu(0) and "sky_swarm" not in w.build_menu(0) and "sky_swarm" in w.build_menu(1), "each side is offered only its own superpower")
+	var b := put(w, 0, "dark_eagle", home + Vector2i(10, 0))
+	check(w.placement_error(0, "dark_eagle", home + Vector2i(0, -9)).begins_with("You can only"), "one superpower per side")
+	w.teams[0].made = 1000
+	w.teams[1].made = 1000
+	run(w, 178.0)
+	check(w.issue(0, {"type": "strike", "building": b, "pos": hq.pos}) != "", "cannot launch before the countdown ends")
+	run(w, 3.0)
+	var plant := put(w, 1, "power", hq.rect.position + Vector2i(7, 0))
+	var tank := w.add_unit(1, "ox", hq.pos + Vector2(0, 8))
+	check(w.teams[0].fog_at(hq.pos) != 2, "the target starts hidden")
+	check(w.issue(0, {"type": "strike", "building": b, "pos": hq.pos}) == "" and b.charge == 0.0, "launches after 3 minutes and starts again")
+	check(w.teams[0].fog_at(hq.pos) == 2, "the target is visible at once")
+	run(w, 5.5)
+	check(hq.alive and hq.hp < hq.max_hp * 0.3 and not tank.alive and not plant.alive, "Dark Eagle destroys what it hits, but a healthy Headquarters survives")
+	run(w, 13.0)
+	check(w.teams[0].fog_at(hq.pos) == 1 and w.strikes.is_empty(), "the fog closes again")
+	w.free()
+
+	w = make()
+	hq = own(w, 0, "hq")
+	b = put(w, 1, "sky_swarm", own(w, 1, "hq").rect.position + Vector2i(-9, 0))
+	b.charge = 1.0
+	var plants := [put(w, 0, "power", hq.rect.position + Vector2i(7, 0)), put(w, 0, "power", hq.rect.position + Vector2i(0, 7))]
+	var men := range(5).map(func(i): return w.add_unit(0, "vanguard", hq.pos + Vector2(-8, i * 2 - 4)))
+	w.issue(1, {"type": "strike", "building": b, "pos": hq.pos})
+	run(w, 23.0)
+	check(hq.alive and hq.hp < hq.max_hp and plants.all(func(p): return not is_instance_valid(p) or not p.alive) and men.all(func(m): return not is_instance_valid(m) or not m.alive), "Sky Swarm destroys a base area, but a healthy Headquarters survives")
 	w.free()
 
 func burning() -> void:
@@ -266,10 +301,10 @@ func shore(w: World, team: int, near: Vector2) -> Vector2i:
 
 func navy() -> void:
 	var dry := make()
-	check("shipyard" not in dry.build_menu() and dry.placement_error(0, "shipyard", Vector2i(40, 40)) == "Needs a shore", "no shipyard on a map without sea")
+	check("shipyard" not in dry.build_menu(0) and dry.placement_error(0, "shipyard", Vector2i(40, 40)) == "Needs a shore", "no shipyard on a map without sea")
 	dry.free()
 	var w := make("usa", "china", "bridges")
-	check("shipyard" in w.build_menu(), "the shipyard is offered on the sea map")
+	check("shipyard" in w.build_menu(0), "the shipyard is offered on the sea map")
 	var pools := 0
 	var seen := {}
 	for x in w.map.n:

@@ -34,6 +34,11 @@ func _draw() -> void:
 			var c: Color = Data.FACTIONS[w.teams[e.team].faction].color.lightened(0.2)
 			var s := 6.0 if e is Building else 3.0
 			draw_rect(Rect2(_to_map(e.pos) - Vector2(s, s) * 0.5, Vector2(s, s)), c)
+	for s in w.strikes:
+		if s.active():
+			var beat := 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.012)
+			draw_circle(_to_map(s.pos), maxf(s.def.radius / w.map.half * size.x * 0.5, 5.0), Color(1, 0.2, 0.1, 0.25 + 0.5 * beat))
+			draw_arc(_to_map(s.pos), 12.0 + 6.0 * beat, 0, TAU, 24, Color(1, 0.3, 0.2), 2.0)
 	var v := player.get_viewport().get_visible_rect().size - Vector2(0, Hud.HEIGHT)
 	var pts := PackedVector2Array()
 	for c in [Vector2.ZERO, Vector2(v.x, 0), v, Vector2(0, v.y), Vector2.ZERO]:

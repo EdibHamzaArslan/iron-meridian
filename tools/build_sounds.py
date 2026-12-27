@@ -62,3 +62,11 @@ for bar in range(16):
             if rng.random() < .4:
                 x = t(1.4); f = hz(rng.choice(scale)); put((np.sin(2 * np.pi * f * x) + .2 * np.sin(6 * np.pi * f * x)) * np.exp(-x * 3.2) * np.minimum(x * 80, 1) * .09, bar * 4 + b)
 save("music", mix, .6)
+
+# Superpowers. Kept after the music so the sounds above stay the same on every run.
+save("siren", np.tile(np.concatenate([sweep(330, 660, .7), sweep(660, 330, .7)]), 3), .5)
+save("launch", low(noise(3.2), 14) * 4 * np.minimum(t(3.2) * 6, 1) * decay(3.2, 1.1) + .5 * sweep(60, 140, 3.2) * decay(3.2, 1.2), .85)
+save("hyper", (low(noise(.7), 2) + .6 * sweep(2600, 300, .7)) * t(.7) ** 2, .7)
+save("strike", low(noise(4.5), 40) * 9 * decay(4.5, 1.0) + noise(4.5) * decay(4.5, 14) + 1.6 * sweep(70, 16, 4.5) * decay(4.5, 1.3), .97)
+buzz = sum(np.sign(np.sin(2 * np.pi * f * t(16.) + 3 * np.sin(2 * np.pi * v * t(16.)))) for f, v in ((92, .7), (117, .43), (143, .9), (171, .31), (208, .57)))
+save("swarm", low(buzz, 9) * np.minimum(t(16.) / 2, 1) * np.minimum((16 - t(16.)) / 4, 1), .5)
