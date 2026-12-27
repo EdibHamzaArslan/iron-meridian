@@ -72,6 +72,13 @@ func rules() -> void:
 	c = w.teams[0].credits
 	run(w, 60.0)
 	check(w.teams[0].credits > c, "haulers earn credits (+%d in 60 s, 1 hauler)" % (w.teams[0].credits - c))
+	var bank := put(w, 1, "bank", own(w, 1, "hq").rect.position + Vector2i(-9, -1))
+	c = w.teams[1].credits
+	w.teams[1].made = 1000
+	bank.pay_t = 0.0
+	run(w, bank.def.pay_time * 2 + 1.0)
+	check(w.teams[1].credits == c + bank.def.pays * 2, "a bank pays on time")
+	w._power()
 	put(w, 0, "factory", hq.rect.position + Vector2i(-1, 9))
 	var air := put(w, 0, "airfield", hq.rect.position + Vector2i(9, 8))
 	put(w, 0, "tech", hq.rect.position + Vector2i(-10, 9))

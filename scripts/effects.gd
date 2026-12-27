@@ -42,6 +42,25 @@ static func flash(parent: Node3D, from: Vector3, to: Vector3, tracer: bool) -> v
 		u.tween_property(line.material_override, "albedo_color:a", 0.0, 0.1)
 		u.tween_callback(line.queue_free)
 
+## Green "+$200" that rises and fades.
+static func money(parent: Node3D, at: Vector3, n: int) -> void:
+	var l := Label3D.new()
+	l.text = "+$%d" % n
+	l.font_size = 96
+	l.outline_size = 24
+	l.pixel_size = 0.0125
+	l.modulate = Color("4dff6a")
+	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	l.no_depth_test = true
+	l.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	l.position = at
+	parent.add_child(l)
+	var t := l.create_tween().set_parallel()
+	t.tween_property(l, "position:y", at.y + 5.0, 2.5)
+	t.tween_property(l, "modulate:a", 0.0, 1.0).set_delay(1.5)
+	t.tween_property(l, "outline_modulate:a", 0.0, 1.0).set_delay(1.5)
+	t.chain().tween_callback(l.queue_free)
+
 static func ping(parent: Node3D, at: Vector3, c: Color) -> void:
 	var r := TorusMesh.new()
 	r.inner_radius = 0.8

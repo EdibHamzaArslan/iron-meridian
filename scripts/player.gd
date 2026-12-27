@@ -60,6 +60,7 @@ func setup(w: World) -> void:
 	world.fired.connect(_on_fired)
 	world.exploded.connect(func(at, size): if world.teams[TEAM].fog_at(Vector2(at.x, at.z)) == 2: Effects.boom(world, at, size))
 	world.ignited.connect(func(at): Effects.fire(world, at, World.BURN_RADIUS, World.BURN_TIME))
+	world.paid.connect(func(b): if b.team == TEAM: Effects.money(world, b.position + Vector3(0, 9, 0), b.def.pays))
 	add_child(audio)
 	audio.setup(self)
 	_camera()

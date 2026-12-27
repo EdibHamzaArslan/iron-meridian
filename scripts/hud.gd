@@ -196,6 +196,8 @@ func _selection() -> void:
 				info.text += ", ".join(names.keys().map(func(k): return "%s x%d" % [k, names[k]])) + ". Right click land to unload there." if names else "Select land units and right click this ship to board."
 		elif not e.done:
 			info.text += "\nUnder construction, %d%%. Right click it with an Engineer Truck to continue." % int(e.progress * 100)
+		elif e.def.has("pays") and e.team == Player.TEAM:
+			info.text += "\nEarns $%d every %d seconds, half as fast on low power. %d%% to the next payment." % [e.def.pays, e.def.pay_time, int(e.pay_t / e.def.pay_time * 100)]
 	else:
 		title.text = "%d selected" % s.size()
 		var c := {}
@@ -264,6 +266,8 @@ func _def(key: String) -> Dictionary:
 func _describe(key: String) -> String:
 	var d := _def(key)
 	var out: String = d.name + ": " + d.get("role", "power %+d" % d.get("power", 0))
+	if d.has("pays"):
+		out += ".  $%d every %d seconds, half as fast on low power" % [d.pays, d.pay_time]
 	if d.has("strong"):
 		out += ".  Strong: %s.  Weak: %s" % [d.strong, d.weak]
 	if d.get("needs", "") != "":

@@ -255,6 +255,14 @@ def tech(m, u):
     base(m, 10, 8); hall(m, u, (5, 3.6, 5.8), (-2, 0.3, -0.3))
     if u: m.cyl("glass", 1.9, 3.8, (2.7, 2.2, 0), r2=1.5, n=8); m.cyl("Team", 1.75, 0.35, (2.7, 4.2, 0), r2=1.7, n=8); m.cyl("pale", 1.6, 0.4, (2.7, 5.8, 0), r2=0.4, rot=(30, 20, 0)); m.cyl("steel", 0.12, 1.6, (2.7, 5, 0))
     else: m.box("concrete", (3.2, 6.6, 3.2), (2.7, 3.5, 0), top=(0.6, 0.6)); m.box("Team", (2.6, 0.35, 2.6), (2.7, 4.6, 0)); m.both(lambda k: m.cyl("rust", 0.9, 0.25, (2.7 + 1.1 * k, 6.2, 0.4), 'z', r2=0.4)); m.cyl("steel", 0.08, 3.4, (2.7, 8.4, 0), n=5)
+def bank(m, u):
+    """A columned front under a gable, with a vault door and a gold sign."""
+    base(m, 10, 10); hall(m, u, (7.6, 4.0, 5.6), (0, 0.3, -1.2)); wall = "pale" if u else "concrete"
+    for i in range(3): m.box(wall, (7.8 - i * 0.3, 0.25, 2.6 - i * 0.5), (0, 0.4 + i * 0.25, 3.0 - i * 0.25))
+    for x in (-3.1, -1.6, 1.6, 3.1): m.cyl(wall, 0.32, 3.2, (x, 2.6, 2.6), n=10)
+    m.box(wall, (7.8, 0.6, 1.8), (0, 4.5, 2.3)); m.box("Team", (7.9, 0.3, 1.9), (0, 4.95, 2.3)); m.box(wall, (7.4, 1.3, 1.6), (0, 5.7, 2.3), top=(0.1, 1.0))
+    m.cyl("steel", 1.1, 0.3, (0, 2.2, 1.7), 'z', n=16); m.cyl("dark", 0.4, 0.4, (0, 2.2, 1.8), 'z', n=8)
+    m.cyl("yellow", 1.5, 0.45, (0, 6.0, -1.6), n=20); m.cyl("yellow", 1.3, 0.45, (0.2, 6.45, -1.6), n=20); m.cyl("yellow", 1.4, 0.45, (-0.1, 6.9, -1.6), n=20)
 def turret(m, u):
     base(m, 4, 4)
     if u: m.cyl("pale", 1.4, 1.9, (0, 1.1, 0), r2=1.0, n=8, bevel=0.1)
@@ -268,7 +276,7 @@ def shipyard(m, u):
     m.box("yellow", (10.6, 0.6, 0.8), (0, 9.0, 1.6)); m.box("dark", (1.0, 0.7, 1.1), (1.4, 8.5, 1.6)); m.cyl("steel", 0.05, 2.4, (1.4, 7.1, 1.6), n=5); m.both(lambda k: m.box("Team", (2.24, 0.08, 0.5), (4.9 * k, 2.73, 5.2)))
 
 UNITS = [vanguard, pike, rampart, breaker, coyote, bison, skylance, heron, dragonfly, shrike, swift, crane, ox, cicada, monsoon, basalt, engineer, hauler, marlin, orca, leviathan, egret, mantis, typhoon, pelican]
-BUILDINGS = [hq, power, refinery, barracks, factory, airfield, tech, turret, shipyard]
+BUILDINGS = [hq, power, refinery, barracks, factory, airfield, tech, turret, shipyard, bank]
 args = sys.argv[sys.argv.index("--") + 1:]
 what = args[1] if len(args) > 1 else "all"
 def chosen(fs): return [f for f in fs if len(args) < 3 or f.__name__ in args[2:]]

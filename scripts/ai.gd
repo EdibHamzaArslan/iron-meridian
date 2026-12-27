@@ -1,9 +1,9 @@
 class_name AI
 ## Computer commander. Uses only issue() and what its own fog of war shows.
 
-const PLAN := [["power", 1], ["refinery", 1], ["barracks", 1], ["factory", 1], ["power", 2], ["turret", 1], ["refinery", 2], ["airfield", 1], ["turret", 2], ["tech", 1], ["power", 3], ["factory", 2], ["turret", 4], ["barracks", 2], ["power", 4]]
+const PLAN := [["power", 1], ["refinery", 1], ["barracks", 1], ["factory", 1], ["power", 2], ["turret", 1], ["refinery", 2], ["bank", 1], ["airfield", 1], ["turret", 2], ["bank", 2], ["tech", 1], ["power", 3], ["factory", 2], ["bank", 3], ["turret", 4], ["barracks", 2], ["power", 4], ["bank", 5]]
 const FLEET := 12 ## most ships at once, so the land army keeps its share
-const SHIP_FUND := 1300 ## saved for each of the first two ships
+const SHIP_FUND := 3250 ## saved for each of the first two ships
 const SPARE := ["tech", "airfield", "shipyard", "turret", "barracks", "factory"] ## sold in this order to buy a hauler
 const WEIGHTS := {
 	"vanguard": 3.0, "pike": 3.0, "coyote": 1.5, "bison": 4.0, "skylance": 0.6, "heron": 0.4, "dragonfly": 2.0, "shrike": 1.2,
@@ -32,7 +32,7 @@ func _init(w: World, t: int, easy := false, rng_seed := 1) -> void:
 	rng.seed = rng_seed
 	if w.map.has_sea():
 		plan = PLAN.duplicate()
-		plan.insert(8, ["shipyard", 1])
+		plan.insert(9, ["shipyard", 1])
 	if easy:
 		next_wave = 420.0
 		world.teams[t].gather = 0.75

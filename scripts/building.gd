@@ -6,6 +6,7 @@ var done := false
 var strip_user: Unit ## the one jet allowed on the strip
 var queue: Array = [] ## of {key, t}
 var rally := Vector2.INF
+var pay_t := 0.0 ## time since a bank last paid
 var quay := Vector2.ZERO ## where a shipyard launches ships
 var door_until := 0.0 ## the door stays open until this time
 var pads: Array = [null, null, null, null] ## jets by parking pad
@@ -67,6 +68,12 @@ func tick(d: float) -> void:
 		if queue[0].t >= Data.item(queue[0].key).time:
 			var k: String = queue.pop_front().key
 			world.finish_item(self, k)
+	if def.has("pays"):
+		pay_t += d * (0.5 if low else 1.0)
+		if pay_t >= def.pay_time:
+			pay_t -= def.pay_time
+			world.teams[team].earn(def.pays)
+			world.paid.emit(self)
 	if def.has("dmg") and not low:
 		cooldown -= d
 		if cooldown <= 0.0:

@@ -5,6 +5,7 @@ signal message(team: int, text: String)
 signal fired(from: Entity, to: Vector3)
 signal exploded(at: Vector3, size: float)
 signal ignited(at: Vector3)
+signal paid(bank: Building)
 signal finished(winner: int)
 
 const LATE := 1200.0 ## after this the AI goes all in
