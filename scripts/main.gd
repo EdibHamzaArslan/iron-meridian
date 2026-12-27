@@ -11,6 +11,7 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	menu()
 
+## An empty heading shows the logo.
 func _panel(heading: String, sub: String) -> VBoxContainer:
 	if screen:
 		screen.queue_free()
@@ -27,7 +28,16 @@ func _panel(heading: String, sub: String) -> VBoxContainer:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 14)
 	mid.add_child(v)
+	if heading == "":
+		var logo := TextureRect.new()
+		logo.texture = preload("res://art/logo.png")
+		logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		logo.custom_minimum_size.y = 230
+		v.add_child(logo)
 	for l in [[heading, 58, Color("e8ecf0")], [sub, 18, Color("98a2ae")]]:
+		if l[0] == "":
+			continue
 		var t := Label.new()
 		t.text = l[0]
 		t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -48,7 +58,7 @@ func menu() -> void:
 	if match_root:
 		match_root.queue_free()
 		match_root = null
-	var v := _panel("IRON MERIDIAN", "Choose a map, then your side")
+	var v := _panel("", "Choose a map, then your side")
 	var maps := HBoxContainer.new()
 	maps.alignment = BoxContainer.ALIGNMENT_CENTER
 	maps.add_theme_constant_override("separation", 14)

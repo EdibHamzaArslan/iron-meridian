@@ -1,8 +1,8 @@
+# Iron Meridian
+
 [![Iron Meridian intro: the logo, battles on land, in the air and at sea, and both superpowers](docs/screenshots/intro.webp)](docs/screenshots/intro.mp4)
 
 *Click the picture to watch it with sound.*
-
-# Iron Meridian
 
 A single-player real-time strategy game made with Godot 4.8. Build a base, gather alloy, train soldiers, tanks, aircraft and ships, and destroy the enemy base. Play as the USA or China against the computer.
 

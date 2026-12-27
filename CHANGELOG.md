@@ -2,6 +2,15 @@
 
 Newest version first. Each version has its own folder in `build/`.
 
+## 0.5.1 (2026-12-28)
+
+### Visuals
+- The game has a logo. It is the app icon, and it shows while the game starts and in the main menu.
+
+### Known issues
+- The computer can sometimes stop attacking, so a match may not end by itself.
+- The game can log a script error when a selected unit dies. It keeps running.
+
 ## 0.5.0 (2026-12-28)
 
 ### Superpowers

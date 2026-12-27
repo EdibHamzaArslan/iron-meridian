@@ -1,11 +1,12 @@
-"""Builds the game logo. Usage: blender -b --factory-startup -P tools/build_logo.py -- OUT [FIRST LAST | FRAME]
-With only OUT (a .png) it renders the finished logo on a clear background. With frame numbers, OUT is a folder for
+"""Builds the game logo. Usage: blender -b --factory-startup -P tools/build_logo.py -- OUT [icon | FIRST LAST | FRAME]
+With only OUT (a .png) it renders the finished logo on a clear background, and with "icon" just the globe and blade. With frame numbers, OUT is a folder for
 the intro animation, 30 frames a second: 0-47 the author's name, 48-143 the logo coming together, 144-227 the end card."""
 import bpy, math, random, sys
 from mathutils import Vector
 
 args = sys.argv[sys.argv.index("--") + 1:]
-still = len(args) == 1
+icon = args[1:] == ["icon"]
+still = icon or len(args) == 1
 FONT = "/usr/share/fonts/opentype/urw-base35/NimbusSansNarrow-Bold.otf"
 END = 228
 random.seed(4)
@@ -209,6 +210,13 @@ if still:
     r.film_transparent = True
     r.resolution_x, r.resolution_y = 1920, 1080
     scene.eevee.taa_render_samples = 128
+    if icon:
+        for o in [iron, meridian] + [s for _, w in wings for s in w.children]:
+            o.hide_render = True
+        r.resolution_x = r.resolution_y = 512
+        cam.data.type = "ORTHO"
+        cam.data.ortho_scale = 2 * H + 0.1
+        cam.location.z = MID
     r.filepath = args[0]
     bpy.ops.render.render(write_still=True)
     sys.exit()
