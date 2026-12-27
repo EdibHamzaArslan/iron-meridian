@@ -2,7 +2,7 @@
 
 Newest version first. Each version has its own folder in `build/`.
 
-## 0.5.0 (2026-12-27)
+## 0.5.0 (2026-12-28)
 
 ### Superpowers
 - Each side can build one superpower after a Tech Lab, for $5,000. Press T, then click the target.
@@ -14,6 +14,14 @@ Newest version first. Each version has its own folder in `build/`.
 ### Economy
 - Units cost about 2.5 times as much.
 - New building: the Bank, which slowly earns money.
+
+### Visuals
+- New detailed models for the Bison, Vanguard, Dragonfly, Ox, Rampart and Crane.
+- All units are drawn bigger, and the desert sand is calmer, so units are easier to see.
+
+### Known issues
+- The computer can sometimes run out of money and stop attacking.
+- The game can log a script error when a selected unit dies. It keeps running.
 
 ## 0.4.0 (2026-12-24)
 
