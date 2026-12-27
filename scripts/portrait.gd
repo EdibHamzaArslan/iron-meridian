@@ -1,7 +1,7 @@
 class_name Portrait extends TextureRect
 ## A small rendered picture of one unit or building, drawn once each time the subject changes.
 
-const SHIP_FRAME := 17.5 ## metres shown for every ship, so that big ships look big
+const SHIP_FRAME := 22.75 ## metres shown for every ship, so that big ships look big
 
 var view := SubViewport.new()
 var cam := Camera3D.new()

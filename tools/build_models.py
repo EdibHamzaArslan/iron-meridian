@@ -2,6 +2,8 @@
 Coordinates below are Godot's: x right, y up, z forward. Separate named parts are moved by the game."""
 import bpy, bmesh, sys, math, os
 from mathutils import Matrix, Vector
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from realistic_units import REALISTIC, build
 
 COL = {"Team": (0.18, 0.7, 0.66), "steel": (0.40, 0.44, 0.46), "pale": (0.66, 0.68, 0.66), "olive": (0.40, 0.41, 0.29), "sand": (0.60, 0.53, 0.38),
        "dark": (0.075, 0.08, 0.09), "rubber": (0.045, 0.045, 0.05), "glass": (0.08, 0.2, 0.28), "skin": (0.62, 0.43, 0.32), "concrete": (0.52, 0.49, 0.43),
@@ -85,14 +87,8 @@ def soldier(m, cloth, helmet):
     m.box(cloth, (0.16, 0.17, 0.5), (0.3, 0.42, 0.18), rot=(15, -18, 0)); m.box(cloth, (0.16, 0.17, 0.5), (-0.28, 0.4, 0.2), rot=(15, 32, 0))
 
 # --- units ---
-def vanguard(m):
-    soldier(m, "steel", "pale"); m.box("glass", (0.28, 0.08, 0.1), (0, 0.84, 0.14)); m.box("dark", (0.07, 0.13, 0.85), (0.12, 0.45, 0.5))
-    m.box("steel", (0.36, 0.42, 0.18), (0, 0.38, -0.24)); m.cyl("dark", 0.015, 0.6, (-0.14, 0.85, -0.26), n=5)
 def pike(m):
     soldier(m, "steel", "pale"); m.box("pale", (0.24, 0.26, 1.2), (0.3, 0.72, 0.15)); m.box("dark", (0.2, 0.2, 0.05), (0.3, 0.72, 0.77)); m.box("glass", (0.12, 0.14, 0.2), (0.1, 0.78, 0.3))
-def rampart(m):
-    soldier(m, "olive", "olive"); m.cyl("olive", 0.26, 0.05, (0, 0.83, 0), n=10); m.box("dark", (0.07, 0.12, 0.75), (0.12, 0.45, 0.5)); m.box("dark", (0.06, 0.25, 0.1), (0.12, 0.32, 0.5), rot=(-15, 0, 0))
-    m.cyl("sand", 0.12, 0.5, (0, 0.6, -0.24), 'x', n=8)
 def breaker(m):
     soldier(m, "olive", "olive"); m.cyl("olive", 0.11, 1.3, (0.3, 0.72, 0.1), 'z', n=8); m.cyl("rust", 0.17, 0.4, (0.3, 0.72, 0.9), 'z', r2=0.02, n=8); m.cyl("dark", 0.17, 0.2, (0.3, 0.72, -0.6), 'z', r2=0.11, n=8)
     m.box("sand", (0.4, 0.5, 0.22), (-0.05, 0.36, -0.27))
@@ -101,12 +97,6 @@ def coyote(m):
     m.box("glass", (1.45, 0.45, 1.3), (0, 1.15, 0.0), top=(0.8, 0.7)); m.box("Team", (1.56, 0.12, 0.5), (0, 1.0, -1.1)); m.box("dark", (1.7, 0.18, 0.16), (0, 0.6, 1.66))
     m.both(lambda k: m.cyl("lamp", 0.09, 0.06, (0.6 * k, 0.8, 1.6), 'z', n=8))
     m.part("Turret", (0, 1.42, -0.25)); m.cyl("dark", 0.36, 0.14, (0, 0, 0)); m.box("steel", (0.5, 0.32, 0.6), (0, 0.22, 0)); m.cyl("dark", 0.055, 1.2, (0, 0.25, 0.8), 'z', n=6)
-def bison(m):
-    m.both(lambda k: track(m, 1.15 * k, 4.3, 0.85, 0.55, n=6)); m.box("steel", (2.0, 0.6, 4.2), (0, 0.85, 0), top=(1.0, 0.8), shift=-0.15)
-    m.both(lambda k: m.box("pale", (0.62, 0.3, 3.9), (1.17 * k, 0.95, 0), top=(0.8, 0.95))); m.box("Team", (2.0, 0.08, 0.7), (0, 1.17, -1.35)); m.box("dark", (1.3, 0.1, 0.6), (0, 1.17, -0.75))
-    m.part("Turret", (0, 1.2, -0.15)); m.box("steel", (1.9, 0.6, 2.1), (0, 0.32, 0), top=(0.62, 0.7), shift=-0.15, bevel=0.08); m.box("Team", (0.3, 0.05, 1.0), (-0.42, 0.64, -0.2)); m.cyl("dark", 0.24, 0.16, (0.35, 0.68, -0.15), n=8)
-    m.box("dark", (0.5, 0.36, 0.4), (0, 0.32, 1.1)); m.cyl("steel", 0.105, 2.3, (0, 0.34, 2.2), 'z', n=8)
-    m.part("Up_long_barrel", (0, 0, 0), "Turret"); m.cyl("pale", 0.17, 0.5, (0, 0.34, 2.5), 'z', n=8); m.cyl("steel", 0.1, 1.1, (0, 0.34, 3.8), 'z', n=8); m.box("dark", (0.34, 0.22, 0.3), (0, 0.34, 4.35))
 def skylance(m):
     wheels(m, (-1.05, 1.05), (-1.4, -0.3, 1.3), 0.5); m.box("steel", (1.7, 0.4, 4.0), (0, 0.8, 0)); m.box("pale", (1.8, 1.0, 1.1), (0, 1.3, 1.45), top=(0.9, 0.7), shift=-0.12); m.box("glass", (1.6, 0.4, 0.1), (0, 1.5, 1.88), rot=(-18, 0, 0)); m.box("Team", (1.84, 0.12, 1.12), (0, 1.0, 1.45))
     m.part("Turret", (0, 1.05, -0.75)); m.cyl("dark", 0.6, 0.25, (0, 0.1, 0)); m.box("steel", (0.4, 0.7, 0.5), (0, 0.5, 0))
@@ -116,14 +106,6 @@ def heron(m):
     m.cyl("pale", 0.2, 2.0, (0, 0, 0), 'z', r2=0.12, n=8); m.cyl("pale", 0.26, 0.5, (0, 0.05, 0.9), 'z', r2=0.14, n=8); m.plate("steel", [(-2.3, -0.1), (-2.3, 0.1), (0, 0.4), (2.3, 0.1), (2.3, -0.1), (0, -0.15)], 0.06, (0, 0.12, 0))
     m.both(lambda k: m.plate("Team", [(0, -0.2), (0, 0.25), (0.7, 0), (0.7, -0.2)], 0.05, (0, 0.05, -0.9), rot=(0, 0, 35) if k > 0 else (0, 180, 35))); m.cyl("glass", 0.13, 0.18, (0, -0.2, 0.7), n=8)
     m.both(lambda k: m.plate("Team", [(1.9 * k, -0.1), (1.9 * k, 0.13), (2.32 * k, 0.12), (2.32 * k, -0.1)], 0.08, (0, 0.12, 0)))
-def dragonfly(m):
-    m.box("steel", (0.85, 0.85, 3.2), (0, 0, 0), top=(0.7, 0.85), bevel=0.15); m.box("glass", (0.72, 0.55, 0.9), (0, 0.12, 1.5), top=(0.7, 0.4), shift=-0.2, bevel=0.1); m.box("Team", (0.9, 0.16, 1.3), (0, 0.1, -0.5))
-    m.both(lambda k: m.box("steel", (1.0, 0.1, 0.55), (0.85 * k, -0.1, 0.1))); m.both(lambda k: m.cyl("dark", 0.17, 1.0, (1.2 * k, -0.25, 0.15), 'z', n=8))
-    m.box("pale", (0.3, 0.6, 0.5), (0, 0.6, -1.4)); m.box("pale", (0.3, 0.35, 0.5), (0, 0.5, 0.85)); m.both(lambda k: m.box("steel", (0.8, 0.07, 0.4), (0.5 * k, 0.3, -1.6)))
-    for n, y, z in (("Rotor", 0.72, 0.85), ("Rotor2", 0.98, -1.4)):
-        m.part(n, (0, y, z)); m.cyl("dark", 0.1, 0.14, (0, 0, 0), n=8)
-        for a in (0, 60, 120): m.box("dark", (2.7, 0.03, 0.15), (0, 0.05, 0), rot=(0, a, 0), bevel=0)
-    m.part("Up_missile_racks"); m.both(lambda k: [m.box("pale", (0.5, 0.35, 1.2), (1.62 * k, -0.2, 0.15)), m.box("dark", (0.4, 0.25, 0.04), (1.62 * k, -0.2, 0.77))])
 def jet_body(m, c, y=0.75):
     m.cyl(c, 0.42, 2.8, (0, y, -0.3), 'z', r2=0.36, n=8); m.cyl(c, 0.36, 1.4, (0, y, 1.8), 'z', r2=0.04, n=8); m.box("glass", (0.36, 0.3, 1.0), (0, y + 0.32, 0.95), top=(0.6, 0.6), bevel=0.08)
     m.both(lambda k: m.cyl("dark", 0.07, 0.6, (0.7 * k, 0.32, -0.6), n=6)); m.cyl("dark", 0.07, 0.6, (0, 0.32, 1.3), n=6)
@@ -134,16 +116,6 @@ def shrike(m):
 def swift(m):
     jet_body(m, "sand"); m.plate("sand", [(-2.0, -1.5), (-2.0, -1.2), (-0.3, 0.9), (0.3, 0.9), (2.0, -1.2), (2.0, -1.5)], 0.09, (0, 0.68, 0)); m.both(lambda k: m.plate("olive", [(0.25 * k, 0), (0.25 * k, 0.5), (0.95 * k, 0.1), (0.95 * k, -0.05)], 0.06, (0, 0.85, 1.1)))
     m.box("Team", (0.09, 1.1, 1.1), (0, 1.5, -1.2), top=(1, 0.45), shift=-0.3); m.both(lambda k: m.plate("Team", [(1.4 * k, -1.52), (1.4 * k, -0.5), (2.04 * k, -1.2), (2.04 * k, -1.52)], 0.12, (0, 0.68, 0))); m.cyl("dark", 0.34, 0.5, (0, 0.75, -1.85), 'z', n=8)
-def crane(m):
-    m.box("olive", (1.3, 1.1, 2.6), (0, 0, 0.1), top=(0.75, 0.85), bevel=0.15); m.box("glass", (1.0, 0.5, 0.5), (0, 0.18, 1.35), top=(0.7, 0.4), shift=-0.15); m.box("olive", (0.4, 0.4, 2.0), (0, 0.25, -2.0), top=(0.6, 1)); m.box("Team", (0.12, 1.0, 0.6), (0, 0.6, -2.9), top=(1, 0.6)); m.box("Team", (1.34, 0.18, 1.0), (0, 0.0, -0.4))
-    m.both(lambda k: m.box("sand", (1.1, 0.14, 0.7), (1.0 * k, -0.15, 0))); m.both(lambda k: m.cyl("dark", 0.28, 0.9, (1.4 * k, -0.35, 0.1), 'z', n=6)); m.cyl("dark", 0.14, 0.6, (0, 0.8, 0), n=8)
-    for n, y in (("Rotor", 0.8), ("Rotor2", 1.05)):
-        m.part(n, (0, y, 0))
-        for a in (0, 60, 120): m.box("dark", (4.6, 0.03, 0.18), (0, 0, 0), rot=(0, a, 0), bevel=0)
-def ox(m):
-    m.both(lambda k: track(m, 1.0 * k, 3.7, 0.8, 0.5, n=5)); m.box("olive", (1.8, 0.6, 3.6), (0, 0.8, 0), top=(1.0, 0.75)); m.box("Team", (1.8, 0.08, 0.5), (0, 1.12, -1.0)); m.both(lambda k: m.cyl("sand", 0.2, 0.9, (0.45 * k, 1.05, -1.75), 'x', n=8))
-    m.part("Turret", (0, 1.1, 0.15)); m.cyl("olive", 0.85, 0.6, (0, 0.3, 0), r2=0.5, n=8, bevel=0.05); m.cyl("Team", 0.3, 0.14, (-0.18, 0.64, -0.1), n=8); m.cyl("dark", 0.1, 1.9, (0, 0.3, 1.5), 'z', n=8); m.cyl("olive", 0.17, 0.4, (0, 0.3, 1.6), 'z', n=8)
-    m.part("Up_add_plates"); m.both(lambda k: [m.box("rust", (0.14, 0.6, 1.05), (1.33 * k, 0.72, z), bevel=0.03) for z in (-1.15, 0, 1.15)]); m.box("rust", (1.7, 0.14, 0.9), (0, 1.05, 1.5), rot=(28, 0, 0))
 def cicada(m):
     m.both(lambda k: track(m, 1.0 * k, 3.5, 0.7, 0.45, n=5)); m.box("olive", (1.8, 0.7, 3.4), (0, 0.8, 0), top=(0.85, 0.8)); m.box("Team", (1.62, 0.08, 0.6), (0, 1.17, 1.0))
     m.part("Turret", (0, 1.15, -0.2)); m.box("sand", (1.0, 0.7, 1.3), (0, 0.4, 0), top=(0.75, 0.75)); m.both(lambda k: [m.cyl("dark", 0.22, 0.7, (0.7 * k, 0.45, 0.1), 'z', n=8)] + [m.cyl("dark", 0.05, 1.5, (0.7 * k + dx, 0.45 + dy, 1.1), 'z', n=5) for dx, dy in ((-.09, 0), (.09, 0), (0, .1))])
@@ -326,7 +298,7 @@ def sky_swarm(m, u):
     m.both(lambda k: m.box("steel", (0.25, 1.1, 0.3), (0.8 * k, 0.9, -1.0))); m.box("steel", (0.25, 0.9, 0.3), (0, 0.8, 4.2))
     m.part("Payload", (0, 2.1, 0.8)); swarm_carrier(m)
 
-UNITS = [vanguard, pike, rampart, breaker, coyote, bison, skylance, heron, dragonfly, shrike, swift, crane, ox, cicada, monsoon, basalt, engineer, hauler, marlin, orca, leviathan, egret, mantis, typhoon, pelican]
+UNITS = [pike, breaker, coyote, skylance, heron, shrike, swift, cicada, monsoon, basalt, engineer, hauler, marlin, orca, leviathan, egret, mantis, typhoon, pelican]
 BUILDINGS = [hq, power, refinery, barracks, factory, airfield, tech, turret, shipyard, bank]
 ONE_SIDED = [(dark_eagle, "usa"), (sky_swarm, "china")]
 CRAFT = [eagle_missile, swarm_drone, swarm_carrier]
@@ -335,6 +307,8 @@ what = args[1] if len(args) > 1 else "all"
 def chosen(fs): return [f for f in fs if len(args) < 3 or f.__name__ in args[2:]]
 if what in ("units", "all"):
     for f in chosen(UNITS): m = Model(f.__name__); f(m); m.save(args[0])
+    for n in REALISTIC:
+        if len(args) < 3 or n in args[2:]: build(n, args[0])
 if what in ("buildings", "all"):
     for f in chosen(BUILDINGS):
         for side in ("usa", "china"): m = Model(f.__name__ + "_" + side); f(m, side == "usa"); m.save(args[0])

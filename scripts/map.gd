@@ -252,11 +252,11 @@ uniform bool grass;
 void fragment() {
 	float f = seen();
 	vec3 c = pow(COLOR.rgb, vec3(2.2)) * tint;
-	if (grass) { // sand with patches of dry grass and small tufts
+	if (grass) { // sand with faint patches of dry grass, calm enough for units to stand out
 		float patches = texture(noise, wp.xz * 0.006).r * 0.6 + texture(noise, wp.zx * 0.023).r * 0.4;
 		float tufts = texture(noise, wp.xz * 0.07).r * 0.5 + texture(noise, wp.zx * 0.19 + wp.xz * 0.06).r * 0.5;
-		c *= mix(vec3(0.66, 0.65, 0.58), vec3(1.08, 1.06, 1.04), smoothstep(0.3, 0.65, patches));
-		c *= mix(vec3(0.62, 0.64, 0.54), vec3(1.05), smoothstep(0.3, 0.46, tufts));
+		c *= mix(vec3(0.86, 0.85, 0.8), vec3(1.08, 1.06, 1.04), smoothstep(0.3, 0.65, patches));
+		c *= mix(vec3(0.93, 0.93, 0.9), vec3(1.03), smoothstep(0.2, 0.6, tufts));
 	}
 	ALBEDO = c * f;
 	ROUGHNESS = 1.0;

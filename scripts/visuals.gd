@@ -41,7 +41,9 @@ static func _model(file: String, faction: String) -> Node3D:
 
 ## Models face +Z. Parts named Turret, Rotor, LegL, Door and so on are moved by Player.
 static func unit(key: String, faction: String) -> Node3D:
-	return _model(key, faction)
+	var root := _model(key, faction)
+	root.scale = Vector3.ONE * (1.6 if Data.UNITS[key].kind == "inf" else 1.3) # drawn large, to be easy to see
+	return root
 
 static func building(key: String, faction: String) -> Node3D:
 	return _model(key + "_" + faction, faction)

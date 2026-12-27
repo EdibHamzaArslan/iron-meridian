@@ -316,7 +316,7 @@ func issue(team: int, c: Dictionary) -> String:
 				var o := "amove" if c.type == "amove" and u.def.has("dmg") else "move"
 				if not u.riders.is_empty() and map.is_land(c.pos):
 					o = "unload"
-				u.set_order(o, _spread(c.pos, i, list.size(), 5.0 if u.floats() else 2.4))
+				u.set_order(o, _spread(c.pos, i, list.size(), 6.5 if u.floats() else 3.1))
 				i += 1
 		"guard":
 			var ward: Entity = c.get("target")
@@ -449,7 +449,7 @@ func _building_command(b: Building, c: Dictionary) -> String:
 			return "Unknown command"
 	return ""
 
-func _spread(p: Vector2, i: int, n: int, gap := 2.4) -> Vector2:
+func _spread(p: Vector2, i: int, n: int, gap := 3.1) -> Vector2:
 	if n == 1:
 		return p
 	return p + Vector2.from_angle(i * 2.39996) * gap * sqrt(float(i))
@@ -534,7 +534,7 @@ func finish_item(b: Building, key: String) -> void:
 
 func spawn(b: Building, key: String, i := 0) -> Unit:
 	var kind: String = Data.UNITS[key].kind
-	var p := b.exit_point() + Vector2((i - 1) * 1.3 if i > 0 else 0.0, 0)
+	var p := b.exit_point() + Vector2((i - 1) * 2.1 if i > 0 else 0.0, 0)
 	if kind == "jet" or kind == "heli":
 		p = b.pos
 	var u := add_unit(b.team, key, p)
@@ -543,7 +543,7 @@ func spawn(b: Building, key: String, i := 0) -> Unit:
 	if u.floats():
 		u.heading = b.rotation.y
 		var out := Vector2(sin(u.heading), cos(u.heading))
-		u.set_order("move", _spread(b.rally if b.rally != Vector2.INF else b.quay + out * 8.0, teams[b.team].built % 8, 8, 5.0))
+		u.set_order("move", _spread(b.rally if b.rally != Vector2.INF else b.quay + out * 8.0, teams[b.team].built % 8, 8, 6.5))
 	elif kind == "jet":
 		var slot := b.pads.find(null)
 		b.pads[slot] = u
